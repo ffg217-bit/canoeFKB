@@ -1,0 +1,42 @@
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 0.75rem 1rem;
+  background: #fff;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.brand {
+  font-weight: 700;
+  color: #111827;
+  text-decoration: none;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+nav a {
+  padding: 0.4rem 0.75rem;
+  color: #4b5563;
+  text-decoration: none;
+  border-radius: 8px;
+}
+
+nav a:hover {
+  background: #f3f4f6;
+}
+
+nav a.active {
+  color: #0b57d0;
+  background: #e8f0fe;
+}
+
+.page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem;
+}

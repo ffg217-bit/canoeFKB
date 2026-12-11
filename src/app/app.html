@@ -1,0 +1,15 @@
+<header class="topbar">
+  <a class="brand" routerLink="/">canoeFKB</a>
+  <nav aria-label="Module">
+    <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
+      Übersicht
+    </a>
+    @for (addon of addons; track addon.id) {
+      <a [routerLink]="['/apps', addon.path]" routerLinkActive="active">{{ addon.title }}</a>
+    }
+  </nav>
+</header>
+
+<main class="page">
+  <router-outlet />
+</main>

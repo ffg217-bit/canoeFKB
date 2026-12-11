@@ -1,0 +1,97 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: #1f2937;
+  background: #f5f6f8;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0 0 0.5rem;
+}
+
+p {
+  line-height: 1.5;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+a {
+  color: #0b57d0;
+}
+
+.muted {
+  color: #6b7280;
+}
+
+.btn-primary,
+.btn-secondary {
+  display: inline-block;
+  padding: 0.6rem 1rem;
+  text-decoration: none;
+  border-radius: 10px;
+}
+
+.btn-primary {
+  color: #fff;
+  background: #0b57d0;
+  border: 1px solid #0b57d0;
+}
+
+.btn-secondary {
+  color: #374151;
+  background: #fff;
+  border: 1px solid #d1d5db;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.card {
+  padding: 1.25rem;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.15rem 0.6rem;
+  font-size: 0.8rem;
+  color: #374151;
+  background: #f3f4f6;
+  border-radius: 999px;
+}
+
+.badge.aktiv {
+  color: #166534;
+  background: #dcfce7;
+}
+
+.badge.entwurf {
+  color: #92400e;
+  background: #fef3c7;
+}
+
+.badge.geplant {
+  color: #0b57d0;
+  background: #e8f0fe;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 1rem;
+}
