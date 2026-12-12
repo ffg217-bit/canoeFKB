@@ -23,7 +23,7 @@ function oeffnen(id) {
   return db;
 }
 
-function mitEvent(id, fn) {
+export function mitEvent(id, fn) {
   const db = oeffnen(id);
   try {
     return fn(db);
@@ -33,29 +33,22 @@ function mitEvent(id, fn) {
 }
 
 /**
- * Schreibt das ganze Dokument in die normalisierten Tabellen.
+ * Schreibt das Dokument des Wizards in die normalisierten Tabellen.
  * Alles in einer Transaktion: entweder ist der neue Stand komplett da oder der alte bleibt.
+ *
+ * Wichtig für den Rennbetrieb: Meldungen und Phasen werden nur abgeglichen (neu, geändert, gelöscht),
+ * nicht komplett ersetzt. So bleiben Zeiten und Strafen erhalten, wenn jemand den Wizard noch einmal öffnet.
  */
 export function speichern(dokument) {
   mitEvent(dokument.id, (db) => {
     inTransaktion(db, () => {
-      db.exec(`
-        DELETE FROM start_slot;
-        DELETE FROM start_list_run;
-        DELETE FROM entry_member;
-        DELETE FROM entry;
-        DELETE FROM athlete;
-        DELETE FROM club;
-        DELETE FROM phase;
-        DELETE FROM boat_class_selected;
-        DELETE FROM age_class_selected;
-        DELETE FROM course;
-        DELETE FROM event;
-      `);
-
       const saisonjahr = Number.parseInt(dokument.von.slice(0, 4), 10);
       db.prepare(
-        'INSERT INTO event (id, titel, ort, von, bis, regelprofil, status, saisonjahr) VALUES (1, ?, ?, ?, ?, ?, ?, ?)',
+        `INSERT INTO event (id, titel, ort, von, bis, regelprofil, status, saisonjahr)
+         VALUES (1, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET
+           titel = excluded.titel, ort = excluded.ort, von = excluded.von, bis = excluded.bis,
+           regelprofil = excluded.regelprofil, status = excluded.status, saisonjahr = excluded.saisonjahr`,
       ).run(
         dokument.titel,
         dokument.ort,
@@ -68,52 +61,75 @@ export function speichern(dokument) {
 
       const s = dokument.strecke;
       db.prepare(
-        'INSERT INTO course (id, tore, aufwaerts, laenge_m, zielabstand_m) VALUES (1, ?, ?, ?, ?)',
+        `INSERT INTO course (id, tore, aufwaerts, laenge_m, zielabstand_m) VALUES (1, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET
+           tore = excluded.tore, aufwaerts = excluded.aufwaerts,
+           laenge_m = excluded.laenge_m, zielabstand_m = excluded.zielabstand_m`,
       ).run(s.tore, s.aufwaerts, s.laenge, s.zielabstand);
 
+      db.exec('DELETE FROM boat_class_selected; DELETE FROM age_class_selected;');
       const bootEinfuegen = db.prepare('INSERT OR IGNORE INTO boat_class_selected (boat_class) VALUES (?)');
       for (const boot of dokument.klassen.boote) bootEinfuegen.run(boot);
       const alterEinfuegen = db.prepare('INSERT OR IGNORE INTO age_class_selected (age_class) VALUES (?)');
       for (const alter of dokument.klassen.alter) alterEinfuegen.run(alter);
 
+      // Phasen abgleichen
       const phasenEinfuegen = db.prepare(
-        'INSERT INTO phase (id, class_key, name, datum, startzeit, intervall_s, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        `INSERT INTO phase (id, class_key, name, datum, startzeit, intervall_s, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET
+           class_key = excluded.class_key, name = excluded.name, datum = excluded.datum,
+           startzeit = excluded.startzeit, intervall_s = excluded.intervall_s, sort_order = excluded.sort_order`,
       );
       dokument.zeitplan.forEach((phase, index) => {
         phasenEinfuegen.run(phase.id, phase.klasse, phase.name, phase.datum, phase.startzeit, phase.intervallS, index);
       });
+      const neuePhasen = new Set(dokument.zeitplan.map((phase) => phase.id));
+      for (const zeile of db.prepare('SELECT id FROM phase').all()) {
+        if (!neuePhasen.has(zeile.id)) db.prepare('DELETE FROM phase WHERE id = ?').run(zeile.id);
+      }
 
-      const vereine = new Map();
-      const vereinEinfuegen = db.prepare('INSERT INTO club (name) VALUES (?)');
-      const athleten = new Map();
+      // Meldungen abgleichen
+      const vereinEinfuegen = db.prepare('INSERT INTO club (name) VALUES (?) ON CONFLICT (name) DO NOTHING');
+      const vereinSuchen = db.prepare('SELECT id FROM club WHERE name = ?');
       const athletEinfuegen = db.prepare(
-        'INSERT INTO athlete (familienname, vorname, geburtsjahr) VALUES (?, ?, ?)',
+        `INSERT INTO athlete (familienname, vorname, geburtsjahr) VALUES (?, ?, ?)
+         ON CONFLICT (familienname, vorname, geburtsjahr) DO NOTHING`,
+      );
+      const athletSuchen = db.prepare(
+        'SELECT id FROM athlete WHERE familienname = ? AND vorname = ? AND geburtsjahr = ?',
       );
       const meldungEinfuegen = db.prepare(
-        'INSERT INTO entry (id, class_key, club_id, sort_order) VALUES (?, ?, ?, ?)',
+        `INSERT INTO entry (id, class_key, club_id, sort_order) VALUES (?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET
+           class_key = excluded.class_key, club_id = excluded.club_id, sort_order = excluded.sort_order`,
       );
+      const mitgliederLoeschen = db.prepare('DELETE FROM entry_member WHERE entry_id = ?');
       const mitgliedEinfuegen = db.prepare(
         'INSERT INTO entry_member (entry_id, position, athlete_id) VALUES (?, 1, ?)',
       );
 
       dokument.meldungen.forEach((meldung, index) => {
-        let vereinId = vereine.get(meldung.verein);
-        if (vereinId === undefined) {
-          vereinId = Number(vereinEinfuegen.run(meldung.verein).lastInsertRowid);
-          vereine.set(meldung.verein, vereinId);
-        }
-
-        const athletSchluessel = JSON.stringify([meldung.name, meldung.vorname, meldung.geburtsjahr]);
-        let athletId = athleten.get(athletSchluessel);
-        if (athletId === undefined) {
-          athletId = Number(athletEinfuegen.run(meldung.name, meldung.vorname, meldung.geburtsjahr).lastInsertRowid);
-          athleten.set(athletSchluessel, athletId);
-        }
+        vereinEinfuegen.run(meldung.verein);
+        const vereinId = Number(vereinSuchen.get(meldung.verein).id);
+        athletEinfuegen.run(meldung.name, meldung.vorname, meldung.geburtsjahr);
+        const athletId = Number(athletSuchen.get(meldung.name, meldung.vorname, meldung.geburtsjahr).id);
 
         meldungEinfuegen.run(meldung.id, meldung.klasse, vereinId, index);
+        mitgliederLoeschen.run(meldung.id);
         mitgliedEinfuegen.run(meldung.id, athletId);
       });
+      const neueMeldungen = new Set(dokument.meldungen.map((meldung) => meldung.id));
+      for (const zeile of db.prepare('SELECT id FROM entry').all()) {
+        if (!neueMeldungen.has(zeile.id)) db.prepare('DELETE FROM entry WHERE id = ?').run(zeile.id);
+      }
+      db.exec(`
+        DELETE FROM athlete WHERE id NOT IN (SELECT athlete_id FROM entry_member);
+        DELETE FROM club WHERE id NOT IN (SELECT club_id FROM entry);
+      `);
 
+      // Startlisten werden immer komplett neu geschrieben
+      db.exec('DELETE FROM start_slot; DELETE FROM start_list_run;');
       if (dokument.startlisten) {
         const l = dokument.startlisten;
         db.prepare('INSERT INTO start_list_run (id, strategie, seed, erzeugt_am, signatur) VALUES (1, ?, ?, ?, ?)').run(
@@ -123,16 +139,14 @@ export function speichern(dokument) {
           l.signatur,
         );
 
-        const phasenIds = new Set(dokument.zeitplan.map((phase) => phase.id));
-        const meldungIds = new Set(dokument.meldungen.map((meldung) => meldung.id));
         const platzEinfuegen = db.prepare(
           'INSERT INTO start_slot (phase_id, position, entry_id, startnr) VALUES (?, ?, ?, ?)',
         );
         for (const liste of l.listen) {
-          if (!phasenIds.has(liste.phaseId)) continue;
+          if (!neuePhasen.has(liste.phaseId)) continue;
           for (const eintrag of liste.eintraege) {
             // Veraltete Startlisten können auf gelöschte Meldungen zeigen. Diese Plätze entfallen.
-            if (!meldungIds.has(eintrag.meldungId)) continue;
+            if (!neueMeldungen.has(eintrag.meldungId)) continue;
             platzEinfuegen.run(liste.phaseId, eintrag.position, eintrag.meldungId, eintrag.startnr);
           }
         }

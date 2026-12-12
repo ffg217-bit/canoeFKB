@@ -6,6 +6,7 @@
     "ng": "ng",
     "start": "node scripts/dev.mjs",
     "start:web": "ng serve",
+    "start:netz": "node scripts/dev.mjs --netz",
     "start:server": "node server/src/index.js",
     "build": "ng build"
   },
