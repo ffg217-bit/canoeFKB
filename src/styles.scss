@@ -209,3 +209,43 @@ p.errors {
   width: 100%;
   min-width: 90px;
 }
+
+/* Phasenstatus im Rennbetrieb */
+.badge.laeuft {
+  color: #92400e;
+  background: #fef3c7;
+}
+
+.badge.vorlaeufig {
+  color: #0b57d0;
+  background: #e8f0fe;
+}
+
+.badge.offiziell {
+  color: #166534;
+  background: #dcfce7;
+}
+
+/* Druck: Navigation und Bedienelemente ausblenden */
+@media print {
+  nav,
+  .no-print,
+  button {
+    display: none !important;
+  }
+
+  body {
+    background: #fff;
+  }
+
+  .card {
+    border: none;
+    padding: 0;
+  }
+
+  .table th,
+  .table td {
+    padding: 0.2rem 0.3rem;
+    font-size: 0.8rem;
+  }
+}

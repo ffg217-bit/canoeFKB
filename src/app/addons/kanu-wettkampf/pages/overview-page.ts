@@ -1,10 +1,12 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject } from '@angular/core';
+import { Component, DestroyRef, computed, inject } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { klassenLabel } from '../data/class-catalog';
 import { CompetitionLibrary, STATUS_LABELS } from '../data/competition-library';
+import { PHASEN_STATUS_LABELS } from '../data/race.model';
+import { RaceService } from '../data/race.service';
 import { RULESETS } from '../data/rulesets';
-import { startzeitFuer } from '../wizard/startlisten';
+import { istOffen, startplaetze, statusVon, uhrzeit } from '../race/zeiten';
 import { formatDatum } from '../wizard/time-utils';
 import { sortierePhasen } from '../wizard/zeitplan-rules';
 
@@ -14,12 +16,15 @@ interface PhasenZeile {
   datum: string;
   start: string;
   boote: number;
+  gestartet: number;
+  fertig: number;
+  status: string;
+  statusText: string;
 }
 
 interface StartZeile {
   schluessel: string;
   zeit: string;
-  datum: string;
   startnr: number;
   name: string;
   phase: string;
@@ -44,13 +49,43 @@ interface StartZeile {
             · {{ profil() }}
           }
         </p>
-        @if (c.status === 'geplant') {
-          <button type="button" class="btn-primary" (click)="aktivieren()">Wettkampf aktivieren</button>
-        }
+        <div class="inline-actions">
+          @if (c.status === 'geplant') {
+            <button type="button" class="btn-primary" (click)="statusSetzen('aktiv')">Wettkampf aktivieren</button>
+          }
+          @if (c.status === 'aktiv') {
+            <button type="button" class="btn-secondary" (click)="abschliessen()">Wettkampf abschließen</button>
+          }
+        </div>
       </header>
 
       @if (c.status === 'abgeschlossen') {
         <p class="card">Dieser Wettkampf ist abgeschlossen und nur noch zum Ansehen offen.</p>
+      }
+
+      @if (c.status === 'aktiv' || c.status === 'abgeschlossen') {
+        <div class="grid tiles">
+          @if (c.status === 'aktiv') {
+            <a class="card kachel" [routerLink]="['/apps/kanu/rennen', c.id]">
+              <strong>Rennbetrieb</strong>
+              <span class="muted">Start, Ziel, Strafen und Kennzeichen erfassen, Phasen freigeben.</span>
+            </a>
+            <a class="card kachel" [routerLink]="['/apps/kanu/startuhr', c.id]">
+              <strong>Startuhr</strong>
+              <span class="muted">Nächste Starter, Countdown und Startverzögerung.</span>
+            </a>
+          }
+          <a class="card kachel" [routerLink]="['/apps/kanu/ergebnisse', c.id]">
+            <strong>Ergebnisse</strong>
+            <span class="muted">Ergebnislisten je Klasse, mit Druckansicht.</span>
+          </a>
+          @if (c.status === 'aktiv') {
+            <a class="card kachel" [routerLink]="['/apps/kanu/geraet', c.id]">
+              <strong>Geräte</strong>
+              <span class="muted">Tablets im WLAN für Strafen und Zeitnahme einrichten.</span>
+            </a>
+          }
+        </div>
       }
 
       <div class="grid tiles">
@@ -70,12 +105,8 @@ interface StartZeile {
           <p class="muted">{{ c.meldungen.length }} Meldungen in {{ klassenMitMeldungen() }} Klasse(n).</p>
         </div>
         <div class="card">
-          <strong>Ergebnisse</strong>
-          <p class="muted">Laufergebnisse und Gesamtwertung (Platzhalter).</p>
-        </div>
-        <div class="card">
           <strong>Einsprüche</strong>
-          <p class="muted">Offene Einsprüche und Fristen (Platzhalter).</p>
+          <p class="muted">Einsprüche, Proteste und Fristen folgen in einer späteren Version.</p>
         </div>
       </div>
 
@@ -90,6 +121,8 @@ interface StartZeile {
                   <th>Datum</th>
                   <th>Start</th>
                   <th>Boote</th>
+                  <th>Gestartet</th>
+                  <th>Im Ziel</th>
                   <th>Status</th>
                 </tr>
               </thead>
@@ -100,7 +133,9 @@ interface StartZeile {
                     <td>{{ phase.datum }}</td>
                     <td>{{ phase.start }}</td>
                     <td>{{ phase.boote }}</td>
-                    <td><span class="badge geplant">Geplant</span></td>
+                    <td>{{ phase.gestartet }}</td>
+                    <td>{{ phase.fertig }}</td>
+                    <td><span class="badge" [class]="phase.status">{{ phase.statusText }}</span></td>
                   </tr>
                 }
               </tbody>
@@ -112,13 +147,12 @@ interface StartZeile {
       </section>
 
       <section class="block">
-        <h2>Erste Starts</h2>
-        @if (ersteStarts().length > 0) {
+        <h2>Nächste Starts</h2>
+        @if (naechsteStarts().length > 0) {
           <div class="table-wrap">
             <table class="table">
               <thead>
                 <tr>
-                  <th>Datum</th>
                   <th>Zeit</th>
                   <th>Nr.</th>
                   <th>Name</th>
@@ -126,9 +160,8 @@ interface StartZeile {
                 </tr>
               </thead>
               <tbody>
-                @for (start of ersteStarts(); track start.schluessel) {
+                @for (start of naechsteStarts(); track start.schluessel) {
                   <tr>
-                    <td>{{ start.datum }}</td>
                     <td>{{ start.zeit }}</td>
                     <td>{{ start.startnr }}</td>
                     <td>{{ start.name }}</td>
@@ -139,7 +172,7 @@ interface StartZeile {
             </table>
           </div>
         } @else {
-          <p class="muted">Keine Startlisten vorhanden.</p>
+          <p class="muted">Keine offenen Starts.</p>
         }
       </section>
     } @else if (library.loading()) {
@@ -156,16 +189,28 @@ interface StartZeile {
     .block {
       margin-top: 1.5rem;
     }
+
+    .kachel {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .kachel:hover {
+      border-color: #0b57d0;
+    }
   `,
 })
 export class OverviewPage {
   private readonly route = inject(ActivatedRoute);
   protected readonly library = inject(CompetitionLibrary);
+  private readonly race = inject(RaceService);
 
   protected readonly labels = STATUS_LABELS;
-  protected readonly competition = computed(() =>
-    this.library.find(this.route.snapshot.paramMap.get('id')),
-  );
+  private readonly id = this.route.snapshot.paramMap.get('id') ?? '';
+  protected readonly competition = computed(() => this.library.find(this.id));
 
   protected readonly profil = computed(() => {
     const kennung = this.competition()?.regelprofil;
@@ -179,46 +224,55 @@ export class OverviewPage {
   protected readonly phasen = computed<PhasenZeile[]>(() => {
     const wettkampf = this.competition();
     if (!wettkampf) return [];
-    return sortierePhasen(wettkampf.zeitplan).map((phase) => ({
-      id: phase.id,
-      titel: `${phase.name} · ${klassenLabel(phase.klasse)}`,
-      datum: formatDatum(phase.datum),
-      start: phase.startzeit,
-      boote: wettkampf.meldungen.filter((meldung) => meldung.klasse === phase.klasse).length,
-    }));
+    const stand = this.race.stand();
+    const plaetze = startplaetze(wettkampf, stand);
+
+    return sortierePhasen(wettkampf.zeitplan).map((phase) => {
+      const status = statusVon(stand, phase.id);
+      const eigene = plaetze.filter((platz) => platz.phase.id === phase.id);
+      return {
+        id: phase.id,
+        titel: `${phase.name} · ${klassenLabel(phase.klasse)}`,
+        datum: formatDatum(phase.datum),
+        start: phase.startzeit,
+        boote: eigene.length,
+        gestartet: eigene.filter((platz) => !!platz.lauf?.startMs).length,
+        fertig: eigene.filter((platz) => platz.lauf?.laufzeitMs !== null && platz.lauf?.laufzeitMs !== undefined).length,
+        status,
+        statusText: PHASEN_STATUS_LABELS[status],
+      };
+    });
   });
 
-  protected readonly ersteStarts = computed<StartZeile[]>(() => {
+  protected readonly naechsteStarts = computed<StartZeile[]>(() => {
     const wettkampf = this.competition();
-    if (!wettkampf?.startlisten) return [];
+    if (!wettkampf) return [];
+    const stand = this.race.stand();
 
-    const meldungen = new Map(wettkampf.meldungen.map((meldung) => [meldung.id, meldung]));
-    const zeilen: StartZeile[] = [];
-
-    for (const phase of wettkampf.zeitplan) {
-      const liste = wettkampf.startlisten.listen.find((eintrag) => eintrag.phaseId === phase.id);
-      if (!liste) continue;
-      for (const eintrag of liste.eintraege) {
-        const meldung = meldungen.get(eintrag.meldungId);
-        const zeit = startzeitFuer(phase, eintrag.position);
-        zeilen.push({
-          schluessel: `${phase.datum} ${zeit} ${phase.id}-${eintrag.position}`,
-          zeit,
-          datum: formatDatum(phase.datum),
-          startnr: eintrag.startnr,
-          name: meldung ? `${meldung.name}, ${meldung.vorname}` : 'unbekannt',
-          phase: `${phase.name} · ${klassenLabel(phase.klasse)}`,
-        });
-      }
-    }
-
-    return zeilen.sort((a, b) => a.schluessel.localeCompare(b.schluessel)).slice(0, 8);
+    return startplaetze(wettkampf, stand)
+      .filter((platz) => istOffen(platz, stand))
+      .slice(0, 5)
+      .map((platz) => ({
+        schluessel: `${platz.phase.id}-${platz.position}`,
+        zeit: uhrzeit(platz.geplantMs),
+        startnr: platz.startnr,
+        name: `${platz.meldung.name}, ${platz.meldung.vorname}`,
+        phase: `${platz.phase.name} · ${klassenLabel(platz.phase.klasse)}`,
+      }));
   });
 
-  protected aktivieren(): void {
-    const wettkampf = this.competition();
-    if (wettkampf) {
-      this.library.update(wettkampf.id, { status: 'aktiv' });
+  constructor() {
+    this.race.oeffnen(this.id);
+    inject(DestroyRef).onDestroy(() => this.race.schliessen());
+  }
+
+  protected statusSetzen(status: 'aktiv' | 'geplant' | 'abgeschlossen'): void {
+    this.library.update(this.id, { status });
+  }
+
+  protected abschliessen(): void {
+    if (window.confirm('Wettkampf abschließen? Danach ist er nur noch zum Ansehen offen.')) {
+      this.statusSetzen('abgeschlossen');
     }
   }
 }

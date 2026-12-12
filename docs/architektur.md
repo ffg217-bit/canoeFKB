@@ -1,72 +1,89 @@
-# Architektur: Vereins-Hülle mit Add-Ons
+# Architektur
 
-## Idee
+## Überblick
 
-Die App besteht aus einer kleinen **Hülle** (Shell) und beliebig vielen **Add-Ons**.
-Die Hülle zeigt die allgemeine Vereinsübersicht und eine Navigation. Jedes Add-On ist ein
-abgeschlossener Funktionsbereich, der sich nur über einen festen Vertrag einhängt.
+```text
+Browser (Angular)  ──/api──►  Node.js-Server  ──►  SQLite-Dateien
+  Hülle + Add-ons           node:http, SSE         library.sqlite
+                                                   events/<id>.sqlite
+```
 
-Das erste Add-On ist `kanu-wettkampf`. Spätere Add-Ons (Beispiele, noch nicht geplant):
-Mitglieder, Termine, Material.
+Die App besteht aus einer kleinen **Hülle** (Shell) und beliebig vielen **Add-ons**. Die Hülle zeigt die allgemeine Vereinsübersicht und eine Navigation. Jedes Add-on ist ein abgeschlossener Funktionsbereich, der sich nur über einen festen Vertrag einhängt. Das erste Add-on ist `kanu-wettkampf`. Spätere Add-ons (Beispiele, noch nicht geplant): Mitglieder, Termine, Material.
 
-## Vertrag
+Im Entwicklungsbetrieb liefert der Angular-Entwicklungsserver (Port 4200) die Oberfläche und leitet `/api` über `proxy.conf.json` an den Server (Port 3000) weiter.
 
-Datei: `src/app/core/addons/addon.model.ts`
+## Vertrag der Add-ons
 
-Ein Add-On liefert `id`, `title`, `description`, `path` und `loadRoutes`. Mehr weiß die Hülle
-nicht über ein Add-On. Die Routen werden erst beim ersten Aufruf geladen (lazy).
+Datei: `src/app/core/addons/addon.model.ts`. Ein Add-on liefert `id`, `title`, `description`, `path` und `loadRoutes`. Mehr weiß die Hülle nicht über ein Add-on. Die Routen werden erst beim ersten Aufruf geladen (lazy). Eingetragen wird in `src/app/addons/index.ts`, der einzigen Stelle, die alle Add-ons kennt.
 
-Eintragen: `src/app/addons/index.ts`. Das ist die einzige Stelle, die alle Add-Ons kennt.
-
-## Ordnerregeln
+## Ordner
 
 ```text
 src/app/
-  core/addons/        Vertrag (Typen), von Hülle und Add-Ons genutzt
-  shell/              Startseite der Hülle
+  core/addons/          Vertrag (Typen), von Hülle und Add-ons genutzt
+  shell/                Startseite der Hülle
   addons/
-    index.ts          Register
-    kanu-wettkampf/   erstes Add-On
-      kanu.addon.ts   Beschreibung
-      kanu.routes.ts  Routen
-      data/           Datendienste des Add-Ons
-      pages/          Seiten (Bibliothek, Übersicht)
-      wizard/         Wizard zum Anlegen
+    index.ts            Register
+    kanu-wettkampf/
+      kanu.addon.ts     Beschreibung
+      kanu.routes.ts    Routen
+      data/             Datendienste und Datenmodell
+      pages/            Seiten (Bibliothek, Übersicht, Rennbetrieb, Startuhr, Ergebnisse, Gerät)
+      race/             Rechenlogik und kleine Bausteine des Rennbetriebs
+      wizard/           Wizard zum Anlegen, Prüfregeln, Schritt-Komponenten
+server/
+  src/                  Server (node:http, node:sqlite)
+  data/                 SQLite-Dateien (nicht im Repository)
+scripts/dev.mjs         startet Server und Oberfläche gemeinsam
 ```
 
 Regeln:
 
-1. Ein Add-On importiert nichts aus einem anderen Add-On.
-2. Ein Add-On darf aus `core/` importieren, nicht aus `shell/`.
-3. Die Hülle importiert nur `addons/index.ts`, nie Dateien im Inneren eines Add-Ons.
-4. Jedes Add-On liegt unter `/apps/<path>`. Es verwaltet seine URLs darunter selbst.
+1. Ein Add-on importiert nichts aus einem anderen Add-on.
+2. Ein Add-on darf aus `core/` importieren, nicht aus `shell/`.
+3. Die Hülle importiert nur `addons/index.ts`, nie Dateien im Inneren eines Add-ons.
+4. Jedes Add-on liegt unter `/apps/<path>` und verwaltet seine URLs darunter selbst.
 
-## Neues Add-On anlegen
+## Neues Add-on anlegen
 
 1. Ordner `src/app/addons/<name>/` mit `<name>.addon.ts` und `<name>.routes.ts` anlegen.
 2. In `<name>.addon.ts` ein `AddOn`-Objekt exportieren.
 3. In `src/app/addons/index.ts` eintragen.
 4. Fertig. Navigation und Startseiten-Kachel erscheinen automatisch.
 
-## Kanu-Wettkampf im Add-On
+## Kanu-Wettkampf: Seiten
 
 | Route | Seite | Zweck |
 |---|---|---|
 | `/apps/kanu` | Bibliothek | alle Wettkämpfe nach Status, Button "Neuer Wettkampf" |
 | `/apps/kanu/neu/:eventId/:step` | Wizard | sechs Schritte, endet mit "Wettkampf starten" |
-| `/apps/kanu/uebersicht/:id` | Übersicht | Betrieb eines aktiven Wettkampfs, abgeschlossene nur zum Ansehen |
+| `/apps/kanu/uebersicht/:id` | Übersicht | Phasen, nächste Starts, Zugänge zum Rennbetrieb |
+| `/apps/kanu/rennen/:id` | Rennbetrieb | Start, Ziel, Strafen, Kennzeichen, Phasenstatus |
+| `/apps/kanu/startuhr/:id` | Startuhr | Countdown, Startverzögerung, Boote auf der Strecke |
+| `/apps/kanu/ergebnisse/:id` | Ergebnisse | Ergebnislisten je Klasse, Druckansicht |
+| `/apps/kanu/geraet/:id` | Gerät | Rolle Zeitnahme oder Strafen, Adressen für Tablets |
 
-Status eines Wettkampfs: `entwurf`, `geplant`, `aktiv`, `abgeschlossen`.
+Status eines Wettkampfs: `entwurf`, `geplant`, `aktiv`, `abgeschlossen`. Phasenstatus: `geplant`, `läuft`, `vorläufig`, `offiziell`.
 
-## Daten
+## Daten im Browser
 
-Der Prototyp hält die Wettkämpfe im Speicher (`data/competition-library.ts`). Später ersetzt
-eine Server-Schnittstelle diesen Dienst. Die Seiten ändern sich dabei nicht, weil sie nur den
-Dienst nutzen.
+| Datei | Aufgabe |
+|---|---|
+| `data/competition.model.ts` | Datentypen des Wettkampf-Dokuments (Veranstaltung, Strecke, Klassen, Meldungen, Zeitplan, Startlisten) |
+| `data/competition-library.ts` | Dienst `CompetitionLibrary`: lädt vom Server, hält eine Kopie als Signal, sendet Änderungen nach 400 ms |
+| `data/race.model.ts`, `data/race.service.ts` | Rennstand (Läufe, Zeiten, Strafen, Phasenstatus) mit Live-Aktualisierung über Server-Sent Events und Aktionen an den Server |
+| `data/class-catalog.ts`, `data/rulesets.ts` | Bootsklassen, Altersklassen, Regelprofile |
 
-## Zusammenführung mit `kanu-wettkampf` (Repo mit Server)
+Die Seiten sprechen nur diese Dienste an. Die Prüfregeln (`wizard/*-rules.ts`) und die Wertung (`race/ergebnis.ts`) sind reine Funktionen ohne Zugriff auf den Server.
 
-Das Repo `ffg217-bit/kanu-wettkampf` hat Server und SQLite. Dessen Oberfläche kann später als
-Inhalt dieses Add-Ons eingehängt werden: Seiten aus `features/` wandern nach
-`addons/kanu-wettkampf/pages/` und sprechen die vorhandene API an. Bis dahin sind beide
-Projekte unabhängig.
+## Server
+
+Siehe `server/README.md`. Kurz: `node:http` mit eigener kleiner Weiche, `node:sqlite` gekapselt in `server/src/db.js`, Schema mit Migrationen in `server/src/schema.js`, Rennbetrieb in `server/src/race.js`, Live-Kanal in `server/src/events.js`.
+
+- Das Dokument des Wizards wird als Ganzes gesendet (`PUT`) und in normalisierte Tabellen abgeglichen. Zeiten und Strafen berührt das nicht.
+- Der Rennbetrieb nutzt eigene Aktionen (`POST .../race/<aktion>`). Der Server vergibt die Zeiten selbst.
+- Nach jeder Änderung meldet der Server allen offenen Seiten per SSE, dass sie neu laden sollen.
+
+## Zusammenführung mit `kanu-wettkampf`
+
+Das Repo `ffg217-bit/kanu-wettkampf` hat einen eigenen Server mit SQLite. Dessen Fachlogik kann bei Bedarf in dieses Projekt übernommen werden. Bis dahin sind beide Projekte unabhängig. Maßgeblich für dieses Projekt ist das Gesamtkonzept V003.

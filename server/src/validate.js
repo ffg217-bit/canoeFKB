@@ -145,3 +145,74 @@ export function pruefeId(id) {
   }
   return id;
 }
+
+const IRM = new Set(['DNS', 'DNF', 'DSQ', 'DQB']);
+const PHASEN_STATUS = new Set(['geplant', 'laeuft', 'vorlaeufig', 'offiziell']);
+const STRAFWERTE = new Set([0, 2, 50]);
+
+function ganzzahl(wert, pfad, minimal, maximal) {
+  if (!Number.isInteger(wert) || wert < minimal || wert > maximal) {
+    throw fehler(pfad, `ganze Zahl zwischen ${minimal} und ${maximal} erwartet`);
+  }
+  return wert;
+}
+
+/** Prüft die Anfrage einer Rennbetriebs-Aktion. */
+export function pruefeAktion(typ, body) {
+  const b = objekt(body, 'Anfrage');
+  const geraet = b.device === undefined || b.device === null ? 'unbekannt' : text(b.device, 'device', { maximal: 60 });
+  const stern = { device: geraet };
+  const starter = () => ({
+    phaseId: text(b.phaseId, 'phaseId', { maximal: 100, nichtLeer: true }),
+    entryId: text(b.entryId, 'entryId', { maximal: 100, nichtLeer: true }),
+  });
+
+  switch (typ) {
+    case 'start':
+    case 'ziel':
+      return { ...stern, ...starter() };
+
+    case 'zeit':
+      return {
+        ...stern,
+        ...starter(),
+        laufzeitMs: b.laufzeitMs === null || b.laufzeitMs === undefined ? null : ganzzahl(b.laufzeitMs, 'laufzeitMs', 0, 3_600_000),
+      };
+
+    case 'strafe': {
+      const roh = objekt(b.werte, 'werte');
+      const werte = {};
+      for (const [tor, wert] of Object.entries(roh)) {
+        if (!/^\d{1,3}$/.test(tor) || Number(tor) < 1) throw fehler('werte', `ungültige Tornummer "${tor}"`);
+        if (wert !== null && !STRAFWERTE.has(wert)) throw fehler('werte', 'erlaubt sind 0, 2, 50 oder null');
+        werte[tor] = wert;
+      }
+      if (Object.keys(werte).length === 0) throw fehler('werte', 'mindestens ein Tor erwartet');
+      return { ...stern, ...starter(), werte };
+    }
+
+    case 'irm': {
+      const irm = b.irm === null || b.irm === undefined ? null : text(b.irm, 'irm', { maximal: 10 });
+      if (irm !== null && !IRM.has(irm)) throw fehler('irm', 'unbekanntes Kennzeichen');
+      const grund = b.grund === null || b.grund === undefined ? null : text(b.grund, 'grund', { maximal: 300 });
+      return { ...stern, ...starter(), irm, grund };
+    }
+
+    case 'phase': {
+      const status = text(b.status, 'status', { maximal: 20 });
+      if (!PHASEN_STATUS.has(status)) throw fehler('status', 'unbekannter Status');
+      return {
+        ...stern,
+        phaseId: text(b.phaseId, 'phaseId', { maximal: 100, nichtLeer: true }),
+        status,
+        grund: b.grund === null || b.grund === undefined ? '' : text(b.grund, 'grund', { maximal: 300 }),
+      };
+    }
+
+    case 'verzoegerung':
+      return { ...stern, sekunden: ganzzahl(b.sekunden, 'sekunden', -600, 7200) };
+
+    default:
+      throw new HttpError(404, 'Unbekannte Aktion');
+  }
+}

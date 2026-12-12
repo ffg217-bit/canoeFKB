@@ -101,6 +101,48 @@ export const EVENT_MIGRATIONS = [
     PRIMARY KEY (phase_id, position)
   );
   `,
+  `
+  CREATE TABLE run (
+    phase_id    TEXT NOT NULL REFERENCES phase (id) ON DELETE CASCADE,
+    entry_id    TEXT NOT NULL REFERENCES entry (id) ON DELETE CASCADE,
+    start_ms    INTEGER,
+    ziel_ms     INTEGER,
+    laufzeit_ms INTEGER,
+    irm         TEXT CHECK (irm IS NULL OR irm IN ('DNS', 'DNF', 'DSQ', 'DQB')),
+    irm_grund   TEXT,
+    updated_at  INTEGER NOT NULL,
+    PRIMARY KEY (phase_id, entry_id)
+  );
+
+  CREATE TABLE penalty (
+    phase_id TEXT NOT NULL,
+    entry_id TEXT NOT NULL,
+    tor_nr   INTEGER NOT NULL CHECK (tor_nr >= 1),
+    wert     INTEGER NOT NULL CHECK (wert IN (0, 2, 50)),
+    device   TEXT,
+    ts       INTEGER NOT NULL,
+    PRIMARY KEY (phase_id, entry_id, tor_nr),
+    FOREIGN KEY (phase_id, entry_id) REFERENCES run (phase_id, entry_id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE phase_state (
+    phase_id TEXT PRIMARY KEY REFERENCES phase (id) ON DELETE CASCADE,
+    status   TEXT NOT NULL CHECK (status IN ('geplant', 'laeuft', 'vorlaeufig', 'offiziell'))
+  );
+
+  CREATE TABLE race_setting (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+
+  CREATE TABLE audit_log (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts      INTEGER NOT NULL,
+    device  TEXT,
+    aktion  TEXT NOT NULL,
+    details TEXT
+  );
+  `,
 ];
 
 /** Bringt eine Datenbank auf den neuesten Stand. */

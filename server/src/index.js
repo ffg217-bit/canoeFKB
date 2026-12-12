@@ -1,10 +1,14 @@
 import { createServer } from 'node:http';
 import { alleIds, austragen, eintragen } from './library.js';
 import { laden, loeschen, speichern } from './event.js';
-import { HttpError, pruefeDokument, pruefeId } from './validate.js';
+import { abonnieren, anzahlGeraete, melde } from './events.js';
+import { netzAdressen } from './netz.js';
+import { aktion, rennenLaden } from './race.js';
+import { HttpError, pruefeAktion, pruefeDokument, pruefeId } from './validate.js';
 
 const PORT = Number(process.env.PORT ?? 3000);
-// Standard: nur dieser Rechner. Für Tablets im WLAN später HOST=0.0.0.0 setzen.
+const WEB_PORT = Number(process.env.WEB_PORT ?? 4200);
+// Standard: nur dieser Rechner. Für Tablets im WLAN HOST=0.0.0.0 setzen (npm run start:netz).
 const HOST = process.env.HOST ?? '127.0.0.1';
 const MAX_BODY = 20 * 1024 * 1024;
 
@@ -51,6 +55,16 @@ async function verarbeiten(req, res) {
     return antworten(res, 200, { ok: true, node: process.version });
   }
 
+  if (teile.length === 2 && teile[1] === 'netz' && req.method === 'GET') {
+    return antworten(res, 200, {
+      host: HOST,
+      serverPort: PORT,
+      webPort: WEB_PORT,
+      imNetz: HOST !== '127.0.0.1' && HOST !== 'localhost',
+      adressen: netzAdressen(),
+    });
+  }
+
   if (teile[1] !== 'competitions') throw new HttpError(404, 'Nicht gefunden');
 
   if (teile.length === 2) {
@@ -63,9 +77,9 @@ async function verarbeiten(req, res) {
     throw new HttpError(405, 'Methode nicht erlaubt');
   }
 
-  if (teile.length === 3) {
-    const id = pruefeId(teile[2]);
+  const id = pruefeId(teile[2]);
 
+  if (teile.length === 3) {
     if (req.method === 'GET') {
       const dokument = laden(id);
       if (!dokument) throw new HttpError(404, 'Wettkampf nicht gefunden');
@@ -76,6 +90,7 @@ async function verarbeiten(req, res) {
       const dokument = pruefeDokument(await bodyLesen(req), id);
       speichern(dokument);
       eintragen(dokument);
+      melde(id, 'wettkampf');
       return antworten(res, 200, { ok: true });
     }
 
@@ -86,6 +101,27 @@ async function verarbeiten(req, res) {
     }
 
     throw new HttpError(405, 'Methode nicht erlaubt');
+  }
+
+  // Live-Aktualisierung (Server-Sent Events)
+  if (teile.length === 4 && teile[3] === 'events' && req.method === 'GET') {
+    return abonnieren(id, req, res);
+  }
+
+  // Rennbetrieb
+  if (teile[3] === 'race') {
+    if (teile.length === 4 && req.method === 'GET') {
+      const stand = rennenLaden(id);
+      if (!stand) throw new HttpError(404, 'Wettkampf nicht gefunden');
+      return antworten(res, 200, { ...stand, geraete: anzahlGeraete(id) });
+    }
+
+    if (teile.length === 5 && req.method === 'POST') {
+      const daten = pruefeAktion(teile[4], await bodyLesen(req));
+      const ergebnis = aktion(id, teile[4], daten);
+      melde(id, 'race');
+      return antworten(res, 200, ergebnis);
+    }
   }
 
   throw new HttpError(404, 'Nicht gefunden');
@@ -104,4 +140,9 @@ const server = createServer((req, res) => {
 
 server.listen(PORT, HOST, () => {
   console.log(`Kanu-Server läuft auf http://${HOST}:${PORT} (Node ${process.version})`);
+  if (HOST !== '127.0.0.1' && HOST !== 'localhost') {
+    for (const { name, adresse } of netzAdressen()) {
+      console.log(`  Im Netz erreichbar: http://${adresse}:${WEB_PORT}  (${name})`);
+    }
+  }
 });

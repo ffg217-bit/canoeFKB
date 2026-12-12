@@ -1,6 +1,20 @@
 # Gesamtkonzept: Eigene Kanu-Wettkampf-Webapp (V003)
 
-Version 002 vom 22.11.2026 – Canoe123-Wiki-Konzept, abgeglichen mit DKV WR-KSL 2026 und ICF-Regeln 2025/2026 inkl. beschlossener Änderungen 2027; Zielarchitektur Angular + lokaler Server + SQLite, ohne Schnittstelle zu Canoe123
+Version 003 vom 12.12.2026 – baut auf V002 (22.11.2026) auf und beschreibt zusätzlich den umgesetzten Stand: Vereins-App mit Add-ons, Bibliothek und Wizard, SQLite-Server mit normalisierten Tabellen, Rennbetrieb, Startuhr, Ergebnislisten und Mehrgerätebetrieb im WLAN. Fachliche Grundlage bleiben Canoe123-Wiki-Konzept, DKV WR-KSL 2026 und ICF-Regeln 2025/2026 inkl. beschlossener Änderungen 2027.
+
+
+## 0. Änderungen gegenüber V002
+
+V002 war ein reines Fachkonzept. V003 ergänzt, was inzwischen gebaut ist, und korrigiert drei Technikentscheidungen. Die fachlichen Kapitel 1 bis 20 gelten unverändert weiter, soweit unten nichts anderes steht.
+
+- Neu: die App ist eine allgemeine **Vereins-App** (Hülle). Kanu-Wettkampf ist ein auswählbares **Add-on** (Kapitel 21).
+- Neu: **Bibliothek** aller Wettkämpfe und **Wizard** mit sechs Schritten zum Anlegen (Kapitel 22).
+- Neu: lokaler **Server mit SQLite**, eine Datei pro Wettkampf, normalisierte Tabellen (Kapitel 23).
+- Neu: **Rennbetrieb**, **Startuhr**, **Ergebnislisten** mit Druckansicht (Kapitel 24).
+- Neu: **Mehrgerätebetrieb** im WLAN mit Rollen und Live-Aktualisierung (Kapitel 25).
+- Geändert (Kapitel 3): Backend ohne Fastify, nur `node:http`. SQLite über das in Node.js eingebaute `node:sqlite` statt `better-sqlite3`. Live-Aktualisierung über Server-Sent Events statt WebSocket.
+- Neu: Umsetzungsstand je Kapitel und Fahrplan (Kapitel 26), Arbeitsweise (Kapitel 27).
+- Vorgemerkt, noch nicht gebaut: Import und Export ganzer Wettkämpfe in der Bibliothek (Kapitel 22 und 26).
 
 
 ## 1. Zweck und Abgrenzung
@@ -47,8 +61,8 @@ Für den Betrieb gibt es drei Rollen eines Rechners: MAIN (führendes System), B
 ## 3. Zielarchitektur
 
 - Frontend: Angular als statische SPA, ausgeliefert vom lokalen Server; installierbar als PWA, damit Tablets ohne Internet arbeiten.
-- Backend: kleiner Node.js-Server (z. B. Fastify) mit REST-API und WebSocket-Kanal; läuft auf dem Wettkampf-Laptop oder einem Raspberry Pi bzw. Mini-PC für minimalen Stromverbrauch.
-- Datenbank: SQLite (better-sqlite3), eine Datei pro Veranstaltung, WAL-Modus, nie auf einem Netzlaufwerk.
+- Backend: kleiner Node.js-Server mit REST-API und Server-Sent Events (SSE) als Live-Kanal; umgesetzt mit `node:http` ohne Zusatzpakete (V003, statt Fastify und WebSocket). Läuft auf dem Wettkampf-Laptop oder einem Raspberry Pi bzw. Mini-PC für minimalen Stromverbrauch.
+- Datenbank: SQLite über das in Node.js eingebaute `node:sqlite` (V003, statt `better-sqlite3`; kein natives Modul, kein Kompilieren), eine Datei pro Veranstaltung, WAL-Modus mit synchronem Festschreiben, nie auf einem Netzlaufwerk. Der Zugriff ist in einer Datei gekapselt (`server/src/db.js`), ein Wechsel der Bibliothek bleibt möglich.
 - Netz: eigener WLAN-Router oder Access Point, Clients greifen per Browser zu; Server ist die einzige Wahrheit (Single Writer).
 - Ereignisprotokoll: jede fachliche Aktion (Strafe gesetzt, Zeit zugeordnet, Status geändert) wird zusätzlich als Zeile in einer Audit-Tabelle gespeichert. Das ermöglicht Nachvollziehbarkeit, Rückgängig machen und Replikation auf ein Standby-Gerät.
 - Zeitmessung: Adapter-Schicht für Impulsquellen (manuelle Taste, Lichtschranke über serielle Schnittstelle, später ALGE/Tag Heuer). Impulse werden roh gespeichert und erst danach Startern zugeordnet.
@@ -392,7 +406,7 @@ Stand der Regelwerke am 22.11.2026: DKV WR-KSL 2026 (Fassung vom 22.11.2025) ist
 ICF-Neuerungen für 2027 mit Software-Relevanz: in Team-Läufen löst das Boot im Startbereich die Zeit aus, sonst 50; Kennzeichen (IRM) werden im Regelwerk ausdrücklich gelistet; neue Vorlauf-Progression mit Direktqualifikation aus Lauf 1; Kayak Cross mit Round 1 und Repechage, "Final phase" statt "Elimination", "1/8 Finals" statt "Heats", höchstens 8 Tore im Final-Kurs. [[32]](https://cdn.paddleworldwide.com/media/2026_rule_changes_csl_sr.pdf)
 
 
-## 18. Datenmodell (Entwurf, V002)
+## 18. Datenmodell (Entwurf, V002; Umsetzungsstand in Kapitel 23)
 
 | Tabelle | Wichtige Felder |
 |---|---|
@@ -416,7 +430,7 @@ ICF-Neuerungen für 2027 mit Software-Relevanz: in Team-Läufen löst das Boot i
 | audit_log / report_version | wie V001 |
 
 
-## 19. Umfang: MVP und Ausbau (V002)
+## 19. Umfang: MVP und Ausbau (V002; Umsetzungsstand in Kapitel 26)
 
 | Stufe | Inhalt |
 |---|---|
@@ -431,11 +445,146 @@ ICF-Neuerungen für 2027 mit Software-Relevanz: in Team-Läufen löst das Boot i
 - Ausführungsbestimmungen bzw. Festlegungen der Saison (z. B. Zahl der Cup-Streichergebnisse, vollständige Cup-Punktetabelle) beschaffen; die Punkte ab Platz 7 sind im Regelwerk nur angedeutet. [[27]](https://www.kanu.de/_ws/mediabase/_ts_1769013221000//downloads/leistung/ks/2026-01-02-dkv-wr-kanu-slalom-2026.pdf) [[38]](https://www.kanuslalom.de/offizielles/)
 - Welche Veranstaltungsarten richtet euer Verein aus (allgemein, Gruppenmeisterschaft, Cup, DM)? Davon hängt ab, wie viele Profile das MVP braucht.
 - Welche Zeitmesshardware ist für zwei unabhängige Zeitnahmen vorhanden?
-- Werden Strafen je Tor auch digital von Torrichtern erfasst, oder weiter auf Papier mit Erfassung in der Wertungsstelle?
+- Werden Strafen je Tor auch digital von Torrichtern erfasst, oder weiter auf Papier mit Erfassung in der Wertungsstelle? Stand V003: beides ist möglich. Zentral an einem Rechner im Rennbetrieb oder digital auf Tablets mit der Rolle "Strafen" (Kapitel 25). Die Entscheidung bleibt offen und hängt von der Ausstattung ab.
 - Ist später ein Ergebnisexport für ICF-Ranglistenrennen gewünscht? Die ICF erlaubt bei Level-3-Rennen eigene Software, wenn die Ergebnisse im geforderten Format geliefert werden. [[34]](https://www.canoeicf.com/sites/default/files/icf_csl_ranking_competition_requirments_v2026_v1.pdf)
 
 Hinweis: Wiki-Inhalte und Regeltexte wurden inhaltlich zusammengefasst, nicht wörtlich übernommen. Maßgeblich sind immer die Originalregelwerke von DKV und ICF in der jeweils gültigen Fassung.
 
+
+## 21. Vereins-App und Add-ons (V003)
+
+Die App besteht aus einer kleinen **Hülle** (Shell) und beliebig vielen **Add-ons**. Die Hülle zeigt die allgemeine Vereinsübersicht und eine Navigation. Jedes Add-on ist ein abgeschlossener Funktionsbereich, der sich nur über einen festen Vertrag einhängt. Das erste Add-on ist `kanu-wettkampf`; spätere Add-ons (Beispiele, nicht geplant): Mitglieder, Termine, Material.
+
+- Vertrag: `src/app/core/addons/addon.model.ts`. Ein Add-on liefert `id`, `title`, `description`, `path` und `loadRoutes`. Mehr weiß die Hülle nicht. Die Routen werden erst beim ersten Aufruf geladen (lazy).
+- Register: `src/app/addons/index.ts` ist die einzige Stelle, die alle Add-ons kennt.
+- Regeln: Ein Add-on importiert nichts aus einem anderen Add-on und nichts aus `shell/`. Die Hülle importiert nur das Register. Jedes Add-on liegt unter `/apps/<path>` und verwaltet seine URLs darunter selbst.
+- Neues Add-on: Ordner mit `<name>.addon.ts` und `<name>.routes.ts` anlegen, im Register eintragen. Navigation und Startseiten-Kachel erscheinen automatisch.
+
+Die Details stehen in `docs/architektur.md`.
+
+## 22. Bibliothek und Wizard (V003)
+
+**Bibliothek** (`/apps/kanu`): alle Wettkämpfe nach Status gruppiert (aktiv, Entwurf, geplant, abgeschlossen), Button "Neuer Wettkampf". Entwürfe öffnen den Wizard, alle anderen die Übersicht. Die Schaltfläche "Import / Export" ist vorgemerkt und deaktiviert (siehe Kapitel 26).
+
+**Status eines Wettkampfs:** `entwurf` (im Wizard), `geplant` (fertig angelegt, noch nicht gestartet), `aktiv` (Rennbetrieb läuft), `abgeschlossen` (nur Ansehen).
+
+**Wizard** (`/apps/kanu/neu/:eventId/:step`), jeder Schritt wird sofort gespeichert:
+
+| Schritt | Inhalt | Prüfung |
+|---|---|---|
+| Veranstaltung | Titel, Ort, Zeitraum, Regelprofil | Pflichtangaben; Ende nicht vor Start |
+| Strecke | Tore, Aufwärtstore, Länge, Zielabstand | Pflichtangaben sperren; Abweichungen vom Regelprofil nur als Hinweis (Kapitel 4) |
+| Klassen | Bootsklassen und Altersklassen als Auswahl, daraus alle Kombinationen | mindestens je eine Auswahl |
+| Meldungen | Formular, Einfügen aus Tabelle (Tab oder Semikolon), Testmeldungen | mindestens eine Meldung; Hinweise zu Altersklasse, Dubletten, Doppelstart (Kapitel 5 und 6) |
+| Zeitplan | Vorschlag mit Lauf 1 und Lauf 2 je Klasse, danach bearbeitbar | Datum im Zeitraum, Zeit, Intervall; Hinweise zu Intervall unter 45 s, weniger als 60 Minuten zwischen den Läufen, Überschneidungen (Kapitel 7 und 8) |
+| Startlisten | Los oder Meldereihenfolge, eine Startnummer je Athlet, Lauf 2 wie Lauf 1 | Startlisten müssen zum aktuellen Stand von Meldungen und Zeitplan passen |
+
+- Abschluss: "Wettkampf starten" (Status aktiv, öffnet die Übersicht) oder "Als geplant speichern".
+- Wer den Wizard mitten im Ablauf verlässt, bekommt ein Bestätigungs-Popup ("Geführten Ablauf verlassen?"). Die Eingaben sind bereits gespeichert, der Wettkampf bleibt Entwurf.
+- Änderungen an Meldungen oder Zeitplan machen vorhandene Startlisten "veraltet" (Vergleich per Fingerabdruck). Der Wettkampf lässt sich dann erst nach neuer Erzeugung starten.
+- Das Regelprofil (Kapitel 16) steuert die Prüfungen. Ausgeliefert sind DKV allgemein, DKV-Veranstaltung, Deutsche Meisterschaft (vorläufig mit den Werten der DKV-Veranstaltung), Schülerspiele und ICF Level 1 bis 4 (bisher nur mit der Prüfung des Startintervalls).
+
+**Übersicht** (`/apps/kanu/uebersicht/:id`): Strecke, Meldungen, Phasen mit Status und Fortschritt, nächste Starts, Zugänge zu Rennbetrieb, Startuhr, Ergebnissen und Geräten. Geplante Wettkämpfe lassen sich aktivieren, aktive abschließen.
+
+## 23. Server und Datenhaltung (V003)
+
+Der Server liegt im Ordner `server/` und braucht keine zusätzlichen Pakete (`node:http`, `node:sqlite`, Node.js ab 22.13, entwickelt mit 26). Der Browser hält eine Kopie im Speicher und sendet Änderungen an den Wizard-Daten 400 ms nach der letzten Eingabe an den Server; beim Schließen der Seite sofort.
+
+**Dateien** (Ordner `server/data/`, mit `CANOE_DATA_DIR` änderbar, nicht im Repository):
+
+- `library.sqlite`: Liste aller Wettkämpfe (Titel, Zeitraum, Status).
+- `events/<id>.sqlite`: eine Datei pro Wettkampf. Eine Datei ist zugleich der Export (Kapitel 14).
+
+**Tabellen je Wettkampf** (normalisiert, Version steht in `PRAGMA user_version`, Änderungen als Migration in `server/src/schema.js`):
+
+| Gruppe | Tabellen |
+|---|---|
+| Veranstaltung | `event`, `course` |
+| Klassen | `boat_class_selected`, `age_class_selected` |
+| Teilnehmer | `club`, `athlete`, `entry`, `entry_member` (Person und Meldung getrennt, Crew-Modell wie in Kapitel 6) |
+| Zeitplan und Startlisten | `phase`, `start_list_run`, `start_slot` |
+| Rennbetrieb | `run`, `penalty`, `phase_state`, `race_setting`, `audit_log` |
+
+**Speichern:** Das Dokument des Wizards wird in einer Transaktion abgeglichen. Meldungen und Phasen werden aktualisiert, ergänzt oder gelöscht, nicht komplett ersetzt. So bleiben Zeiten und Strafen erhalten, wenn jemand den Wizard noch einmal öffnet. Wird eine Meldung gelöscht, verschwinden ihre Läufe mit.
+
+**Schnittstelle:**
+
+| Methode | Pfad | Zweck |
+|---|---|---|
+| GET | `/api/health` | Lebenszeichen |
+| GET | `/api/netz` | Adressen des Rechners im lokalen Netz |
+| GET, PUT, DELETE | `/api/competitions/:id` | Wettkampf lesen, anlegen oder ersetzen, löschen |
+| GET | `/api/competitions` | alle Wettkämpfe |
+| GET | `/api/competitions/:id/race` | Rennstand: Phasenstatus, Läufe, Zeiten, Strafen, Verzögerung |
+| POST | `/api/competitions/:id/race/<aktion>` | `start`, `ziel`, `zeit`, `strafe`, `irm`, `phase`, `verzoegerung` |
+| GET | `/api/competitions/:id/events` | Live-Kanal (Server-Sent Events) |
+
+Wettkampf-IDs werden Teil des Dateinamens und sind daher auf `A-Z a-z 0-9 _ -` beschränkt. Der Server lauscht standardmäßig nur auf `127.0.0.1` (Kapitel 25).
+
+## 24. Rennbetrieb, Startuhr und Ergebnisse (V003)
+
+**Rennbetrieb** (`/apps/kanu/rennen/:id`): Phase wählen, Starterliste in Startreihenfolge. Je Starter: Start und Ziel per Knopf, Fahrzeit korrigieren, Kennzeichen setzen, Strafen je Tor (0, 2, 50) in einem Raster eintragen. Die Spalte "Tore" zeigt, wie viele Tore eingetragen sind (das entspricht dem Haken "alle Daten vollständig" im Canoe123-Rennfenster).
+
+- Zeiten stammen von der Uhr des **Servers**, nicht vom Browser. Alle Geräte haben dieselbe Zeitbasis.
+- Intern gilt: Millisekunden als Ganzzahl (Kapitel 4). Angezeigt werden Sekunden mit Hundertsteln, **abgeschnitten** (nicht gerundet). Verglichen wird auf Hundertstel.
+- Eingabeformate für die Fahrzeit: `92.45`, `92,45`, `1:32.45`.
+- Jede Aktion wird mit Zeit und Gerätename im `audit_log` protokolliert.
+
+**Phasenstatus** (Kapitel 10, vereinfacht): `geplant` → `läuft` (automatisch beim ersten Start) → `vorläufig` → `offiziell`. Offiziell ist nur aus vorläufig erreichbar. Eine offizielle Phase ist gesperrt; Wiederöffnen geht nur mit protokolliertem Grund. Fristen, Kontrolle durch zwei Kampfrichter und Einsprüche sind noch nicht umgesetzt (Kapitel 26).
+
+**Kennzeichen:** intern einheitlich DNS, DNF, DSQ, DQB; gedruckt je Regelprofil. DKV-Profile: NG, NIZ, DIS-L, DIS-V. ICF-Profile: DNS, DNF, DSQ, DQB. DQB streicht alle Ergebnisse des Sportlers in der Veranstaltung.
+
+**Startuhr** (`/apps/kanu/startuhr/:id`): Tageszeit, nächster Starter mit Startnummer, Name, Verein und Countdown (überfällig zählt als +mm:ss), die nächsten drei, die Boote auf der Strecke mit laufender Zeit und Zielknopf. Die **Startverzögerung** (+10 s, +30 s, +1 min, −10 s, Zurücksetzen) verschiebt alle noch nicht gestarteten Boote, ohne die Startliste zu ändern. Vollbildmodus für ein großes Display.
+
+**Ergebnislisten** (`/apps/kanu/ergebnisse/:id`): je Klasse Platz, Startnummer, Name, Verein, je Lauf Fahrzeit + Strafen = Ergebnis, bestes Ergebnis. Statusplakette "Vorläufig" oder "Offiziell" (offiziell nur, wenn alle Phasen der Klasse offiziell sind), Zeitstempel, Druckansicht über den Browser (Druck-CSS, Navigation ausgeblendet).
+
+Wertung (DKV, Kapitel 9):
+
+- Ergebnis eines Laufs = Fahrzeit + Strafsekunden. Bei mehreren Läufen derselben Klasse zählt der **beste**.
+- Gleichstand: der schlechtere Lauf entscheidet. Ist auch er gleich oder gibt es keinen zweiten Lauf, gibt es eine gemeinsame Platzierung und der folgende Platz entfällt.
+- Wer nur Kennzeichen hat (zum Beispiel nur nicht gestartet), wird nicht platziert.
+- Noch nicht umgesetzt: Mannschaftswertung, Halbfinale und Finale mit Qualifikanten, Cup-Punkte, ICF-Gleichstandsregel nach Weltrangliste.
+
+## 25. Mehrgerätebetrieb im WLAN (V003)
+
+- **Start im Netz:** `npm run start:netz` startet Server und Oberfläche auf allen Netzwerkadressen. Der Server schreibt die erreichbaren Adressen in die Konsole. Beim ersten Start fragt die Windows-Firewall nach Zugriff. Alle Geräte müssen im selben WLAN sein.
+- **Live-Aktualisierung:** Jede Seite im Rennbetrieb hält eine SSE-Verbindung. Ändert ein Gerät etwas, laden alle anderen den Stand neu (Anzeige "Live verbunden"). Der Server ist die einzige Wahrheit.
+- **Geräte-Seite** (`/apps/kanu/geraet/:id`): Gerätename und Rolle werden im Browser des Geräts gespeichert. Sie zeigt die Adressen, unter denen Tablets die Seite öffnen können.
+  - Rolle **Zeitnahme**: großer Startknopf für den nächsten Starter, Zielknöpfe für Boote auf der Strecke.
+  - Rolle **Strafen** (Torrichter): Auswahl der Phase und des Starters, Raster nur für die Tore des eigenen Abschnitts (erstes und letztes Tor einstellbar).
+- Zeit und Strafen werden bei jeder Eingabe sofort an den Server gesendet; letzter Eintrag gewinnt, jeder Eintrag steht im Audit-Protokoll.
+
+## 26. Umsetzungsstand und Fahrplan (V003)
+
+| Bereich (Kapitel) | Stand |
+|---|---|
+| Veranstaltung, Strecke (4) | umgesetzt ohne Kampfgericht, Logos, Richtung je Tor und Sektoren |
+| Klassen (5) | Auswahl und Altersprüfung umgesetzt; Regeln für C2-Mischklassen, Zusammenlegung und Seniorenwechsel offen |
+| Teilnehmer (6) | Einzelmeldung, Tabellenimport, Dubletten- und Doppelstartwarnung umgesetzt; Meldeschluss, Nach- und Abmeldung, Mannschaften, C2-Eingabe, Pass-Checkliste offen (Datenmodell vorbereitet) |
+| Zeitplan (7) | Lauf 1 und Lauf 2 je Klasse mit Warnungen; Phasen-Graph, DM-Starterzahlen, relative Zeiten offen |
+| Startlisten (8) | Los und Meldereihenfolge, Startnummer je Athlet, Sperre durch Veralten; Rangliste, Cup-Stand, Zusatzpausen offen |
+| Rennbetrieb (9) | Zeiten, Strafen, Kennzeichen, DKV-Wertung umgesetzt; zwei Zeitkanäle, Impulse, Lichtschranke offen |
+| Kontrolle und Fristen (10) | Phasenstatus mit Sperre umgesetzt; Fristen, Zwei-Kampfrichter-Kontrolle, Einsprüche offen |
+| Terminals (11) | Rollen Zeitnahme und Strafen als Browser-Seiten; Anmeldung per QR, PIN, Sektor-Bestätigung, Konflikterkennung, Offline-Warteschlange offen |
+| Anzeigen (12), Berichte (13) | Startuhr und Druckansicht der Ergebnisse; Zielanzeige, Ergebnistafel, PDF-Export, Zeitplan- und Startlistendruck offen |
+| Datensicherung (14) | SQLite mit WAL und Audit-Protokoll; Snapshots, Standby-Gerät, Import und Export in der Bibliothek offen |
+| Regelprofile (16) | Profilauswahl und Prüfungen für DKV; Profile als versionierte Datensätze und ICF-Prüfungen offen |
+
+**Nächste Schritte (Vorschlag):**
+
+1. Kontrolle, Fristen und Einsprüche (Kapitel 10) für den Weg von vorläufig zu offiziell.
+2. Halbfinale und Finale mit Qualifikanten (Phasen-Graph, Kapitel 7), danach DM-Format.
+3. Strecke mit Torliste, Richtung und Sektoren, Strafen-Geräte nach Sektor.
+4. Import und Export ganzer Wettkämpfe in der Bibliothek (SQLite-Datei, Prüfung der Schema-Version beim Import, Hinweis auf personenbezogene Daten).
+5. Auslieferung der fertigen Oberfläche durch den Server (statt Entwicklungsserver), PWA, Snapshots.
+
+**Hinweis zum Teststand:** Der Servercode (Speichern, Rennbetrieb, Statuswechsel, Live-Kanal, Migration) und die reine Rechenlogik (Wertung mit Gleichstand und Kennzeichen, Zeiteingabe, Prüfregeln, Startlisten) wurden mit automatischen Tests geprüft. Die Oberfläche läuft im Entwicklungsbetrieb; ein Rennen mit echten Tablets im WLAN ist noch nicht erprobt.
+
+## 27. Arbeitsweise (V003)
+
+- Die KI liefert komplette Dateien, meist als ZIP mit der Ordnerstruktur des Projekts. Entpacken, überschreiben, `npm start`. Fehlermeldungen von `npm start` kommen in den Chat.
+- Git läuft lokal. Pro Aufgabe ein Branch (`feature/…`, `fix/…`, `docs/…`), Pull Request auf GitHub, danach `main` aktualisieren.
+- Die Details stehen in `docs/arbeitsweise.md`.
 
 ## Quellen
 
@@ -473,77 +622,3 @@ Hinweis: Wiki-Inhalte und Regeltexte wurden inhaltlich zusammengefasst, nicht w�
 36. [Paddle Worldwide: Rules (aktuelle Regelwerke)](https://paddleworldwide.com/rules)
 37. [DKV: Verbandsausschuss tagt am 21. November 2026](https://www.kanu.de/DKV-Verbaende-52262.html?block=1)
 38. [kanuslalom.de: Offizielle Informationen](https://www.kanuslalom.de/offizielles/)
-
-
-## 21. Navigation: Bibliothek, Wizard und Übersicht (neu in V003)
-
-Die Oberfläche des Wettkampf-Bereichs hat drei Teile.
-
-| Teil | Zweck |
-|---|---|
-| Bibliothek | Liste aller Wettkämpfe, gruppiert nach Status (aktiv, Entwurf, geplant, abgeschlossen). Von hier startet "Neuer Wettkampf". Vergangene Wettkämpfe sind hier jederzeit einsehbar. |
-| Wizard | Geführtes Anlegen eines Wettkampfs in sechs Schritten, endet mit "Wettkampf starten". |
-| Übersicht | Einstieg in den Betrieb eines aktiven Wettkampfs (Phasen, nächste Starts, Ergebnisse, Einsprüche). Abgeschlossene Wettkämpfe öffnen dieselbe Seite nur zum Ansehen. |
-
-### Wizard-Schritte
-
-Die Reihenfolge folgt dem roten Faden aus Abschnitt 2.
-
-| Nr. | Schritt | Abschnitt |
-|---|---|---|
-| 1 | Veranstaltung und Regelprofil | 4, 16 |
-| 2 | Strecke | 4 |
-| 3 | Klassen | 5 |
-| 4 | Meldungen (inklusive Vereine, Athleten und Import) | 6 |
-| 5 | Zeitplan und Phasen | 7 |
-| 6 | Startlisten | 8 |
-
-- Vereine und Athleten sind Stammdaten und werden im Schritt Meldungen angelegt oder importiert.
-- Der Rennbetrieb (Abschnitt 9) ist nicht Teil des Wizards, sondern der Übersicht.
-- Der Schritt ergibt sich aus der URL. Wechsel über andere Navigation bleiben dadurch immer synchron.
-- Verlassen des Wizards zeigt ein Popup. Der Text sagt, dass der Wettkampf als Entwurf erhalten bleibt, weil alle Eingaben sofort gespeichert werden (Abschnitt 14).
-
-### Status eines Wettkampfs
-
-| Status | Bedeutung |
-|---|---|
-| Entwurf | Wizard noch nicht abgeschlossen |
-| Geplant | angelegt, Termin liegt in der Zukunft |
-| Aktiv | Betrieb läuft, Übersicht ist der Einstieg |
-| Abgeschlossen | alle Phasen offiziell, Daten gesperrt; Änderungen nur als protokollierte Korrektur |
-
-Datenmodell: Tabelle `event` erhält `status` und `abgeschlossen_am`.
-
-## 22. Vereins-Hülle und Add-Ons (neu in V003)
-
-Die Anwendung wird als Hülle mit Add-Ons gebaut, damit später eine allgemeine Vereinsübersicht entstehen kann, in der Kanu-Wettkampf eines von mehreren Add-Ons ist.
-
-- Die Hülle zeigt die Vereinsübersicht und die Navigation und kennt Add-Ons nur über einen festen Vertrag (Kennung, Titel, Beschreibung, URL-Pfad, Routen).
-- Ein Add-On wird erst beim ersten Aufruf geladen und liegt unter `/apps/<pfad>`.
-- Ein Add-On importiert nichts aus anderen Add-Ons.
-- Weitere Add-Ons (z. B. Mitglieder, Termine) sind Beispiele und nicht geplant.
-- Einzelheiten stehen in `docs/architektur.md`.
-
-## 23. Import und Export von Wettkämpfen (später, neu in V003)
-
-Vorgesehen ist ein Export und Import eines kompletten Wettkampfs als eine Datei, wie in Abschnitt 14 beschrieben (die SQLite-Datei der Veranstaltung). Der Einstieg liegt in der Bibliothek.
-
-- Export erzeugt einen Snapshot über die SQLite-Backup-Funktion.
-- Beim Import wird die Schema-Version geprüft und die Datei bei Bedarf migriert.
-- Die Datei enthält Personendaten der Athleten. Das ist beim Weitergeben zu beachten.
-- Zeitpunkt: später, nicht im MVP. In der Oberfläche ist der Button vorbereitet, aber deaktiviert.
-
-## 24. Arbeitsweise (neu in V003)
-
-Entwicklung und Dokumentation sollen ohne Werkzeug-Credits der KI auskommen. Dateien werden als Text oder ZIP geliefert, Git läuft lokal. Siehe `docs/arbeitsweise.md`.
-
-## 25. Änderungen gegenüber V002
-
-| Thema | V002 | V003 |
-|---|---|---|
-| Navigation | nicht beschrieben | Bibliothek, Wizard, Übersicht (Abschnitt 21) |
-| Wettkampf-Status | nur Status je Phase | zusätzlich Status je Wettkampf |
-| Architektur | eine App | Hülle mit Add-Ons (Abschnitt 22) |
-| Import/Export | als Datei beschrieben | als späterer Baustein in der Bibliothek (Abschnitt 23) |
-| Arbeitsweise | nicht beschrieben | Abschnitt 24 |
-| MVP-Stand | alles offen | Klassen, Meldungen und Strecke sind im Repo `kanu-wettkampf` als Pull Requests vorhanden; Zeitplan und Startlisten folgen |

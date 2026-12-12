@@ -20,4 +20,24 @@ export const KANU_ROUTES: Routes = [
     title: 'Übersicht – Kanu-Wettkampf',
     loadComponent: () => import('./pages/overview-page').then((m) => m.OverviewPage),
   },
+  {
+    path: 'rennen/:id',
+    title: 'Rennbetrieb – Kanu-Wettkampf',
+    loadComponent: () => import('./pages/race-page').then((m) => m.RacePage),
+  },
+  {
+    path: 'startuhr/:id',
+    title: 'Startuhr – Kanu-Wettkampf',
+    loadComponent: () => import('./pages/clock-page').then((m) => m.ClockPage),
+  },
+  {
+    path: 'ergebnisse/:id',
+    title: 'Ergebnisse – Kanu-Wettkampf',
+    loadComponent: () => import('./pages/results-page').then((m) => m.ResultsPage),
+  },
+  {
+    path: 'geraet/:id',
+    title: 'Gerät – Kanu-Wettkampf',
+    loadComponent: () => import('./pages/device-page').then((m) => m.DevicePage),
+  },
 ];
