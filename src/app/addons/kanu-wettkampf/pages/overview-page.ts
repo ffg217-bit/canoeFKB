@@ -142,8 +142,10 @@ interface StartZeile {
           <p class="muted">Keine Startlisten vorhanden.</p>
         }
       </section>
+    } @else if (library.loading()) {
+      <p class="muted">Wird geladen …</p>
     } @else {
-      <p>Wettkampf nicht gefunden. Er war vermutlich nur im Speicher und ist nach dem Neuladen weg.</p>
+      <p>Wettkampf nicht gefunden.</p>
     }
   `,
   styles: `
@@ -158,7 +160,7 @@ interface StartZeile {
 })
 export class OverviewPage {
   private readonly route = inject(ActivatedRoute);
-  private readonly library = inject(CompetitionLibrary);
+  protected readonly library = inject(CompetitionLibrary);
 
   protected readonly labels = STATUS_LABELS;
   protected readonly competition = computed(() =>

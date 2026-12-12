@@ -23,6 +23,10 @@ import { WIZARD_STEPS, WizardStep } from './wizard-steps';
         <p class="muted">{{ current().hint }}</p>
       </header>
 
+      @if (library.error(); as fehler) {
+        <p class="errors" role="alert">{{ fehler }}</p>
+      }
+
       <nav class="steps" aria-label="Wizard-Schritte">
         @for (step of steps; track step.key; let i = $index) {
           <a
@@ -181,7 +185,7 @@ import { WIZARD_STEPS, WizardStep } from './wizard-steps';
 export class WizardPage {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  private readonly library = inject(CompetitionLibrary);
+  protected readonly library = inject(CompetitionLibrary);
   protected readonly leave = inject(WizardLeaveService);
 
   protected readonly steps = WIZARD_STEPS;
