@@ -54,6 +54,14 @@ a {
   border: 1px solid #d1d5db;
 }
 
+.btn-link {
+  padding: 0.2rem 0.4rem;
+  color: #b91c1c;
+  background: none;
+  border: none;
+  text-decoration: underline;
+}
+
 button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -94,4 +102,110 @@ button:disabled {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 1rem;
+}
+
+/* Formulare, gemeinsam für alle Wizard-Schritte */
+label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.9rem;
+}
+
+input:not([type='checkbox']),
+select,
+textarea {
+  padding: 0.55rem 0.7rem;
+  font: inherit;
+  background: #fff;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 1rem;
+}
+
+.small {
+  font-size: 0.8rem;
+}
+
+.inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 0.5rem 1rem;
+}
+
+label.check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.tag {
+  padding: 0.2rem 0.6rem;
+  font-size: 0.85rem;
+  background: #e8f0fe;
+  color: #0b57d0;
+  border-radius: 999px;
+}
+
+.errors {
+  margin: 0;
+  padding: 0.75rem 1rem 0.75rem 2rem;
+  color: #92400e;
+  background: #fef3c7;
+  border-radius: 8px;
+}
+
+p.errors {
+  padding-left: 1rem;
+}
+
+.hints {
+  padding: 0.75rem 1rem;
+  background: #e8f0fe;
+  border-radius: 8px;
+}
+
+.hints ul {
+  margin: 0.5rem 0;
+  padding-left: 1.25rem;
+}
+
+/* Tabellen */
+.table-wrap {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.table th,
+.table td {
+  padding: 0.4rem 0.5rem;
+  text-align: left;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.table input,
+.table select {
+  width: 100%;
+  min-width: 90px;
 }

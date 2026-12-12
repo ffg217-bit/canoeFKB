@@ -1,25 +1,11 @@
 import { Injectable, signal } from '@angular/core';
+import { Competition, LEERE_STRECKE } from './competition.model';
 
-export type CompetitionStatus = 'entwurf' | 'geplant' | 'aktiv' | 'abgeschlossen';
+export * from './competition.model';
 
-export interface Competition {
-  id: string;
-  titel: string;
-  ort: string;
-  /** Datum im Format JJJJ-MM-TT. */
-  von: string;
-  bis: string;
-  /** Kennung aus rulesets.ts, null solange nichts gewählt ist. */
-  regelprofil: string | null;
-  status: CompetitionStatus;
+function leer(): Pick<Competition, 'klassen' | 'meldungen' | 'zeitplan' | 'startlisten'> {
+  return { klassen: { boote: [], alter: [] }, meldungen: [], zeitplan: [], startlisten: null };
 }
-
-export const STATUS_LABELS: Record<CompetitionStatus, string> = {
-  entwurf: 'Entwurf',
-  geplant: 'Geplant',
-  aktiv: 'Aktiv',
-  abgeschlossen: 'Abgeschlossen',
-};
 
 /**
  * Bibliothek aller Wettkämpfe.
@@ -36,6 +22,8 @@ export class CompetitionLibrary {
       von: '2026-12-12',
       bis: '2026-12-12',
       regelprofil: 'dkv-allgemein',
+      strecke: { tore: 20, aufwaerts: 6, laenge: 250, zielabstand: 15 },
+      ...leer(),
       status: 'aktiv',
     },
     {
@@ -45,6 +33,8 @@ export class CompetitionLibrary {
       von: '2026-04-18',
       bis: '2026-04-19',
       regelprofil: 'dkv-veranstaltung',
+      strecke: { tore: 22, aufwaerts: 8, laenge: 280, zielabstand: 12 },
+      ...leer(),
       status: 'abgeschlossen',
     },
     {
@@ -54,13 +44,15 @@ export class CompetitionLibrary {
       von: '2027-05-08',
       bis: '2027-05-09',
       regelprofil: 'dkv-veranstaltung',
+      strecke: { tore: 20, aufwaerts: 6, laenge: 250, zielabstand: 15 },
+      ...leer(),
       status: 'geplant',
     },
   ]);
 
   readonly all = this.state.asReadonly();
 
-  byStatus(status: CompetitionStatus): Competition[] {
+  byStatus(status: Competition['status']): Competition[] {
     return this.state().filter((item) => item.status === status);
   }
 
@@ -80,6 +72,8 @@ export class CompetitionLibrary {
         von: today,
         bis: today,
         regelprofil: null,
+        strecke: { ...LEERE_STRECKE },
+        ...leer(),
         status: 'entwurf',
       },
     ]);
