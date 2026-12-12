@@ -3,3 +3,6 @@ dist/
 .angular/
 .vscode/
 *.log
+
+# Wettkampfdaten (SQLite-Dateien) gehören nicht ins Repository
+server/data/

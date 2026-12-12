@@ -25,6 +25,16 @@ import {
       </div>
     </header>
 
+    @if (library.error(); as fehler) {
+      <p class="errors" role="alert">{{ fehler }}</p>
+    }
+
+    @if (library.loading()) {
+      <p class="muted">Wettkämpfe werden geladen …</p>
+    } @else if (library.all().length === 0 && !library.error()) {
+      <p class="card">Noch keine Wettkämpfe. Lege mit „Neuer Wettkampf" den ersten an.</p>
+    }
+
     @for (status of groups; track status) {
       @if (library.byStatus(status).length > 0) {
         <section class="group">

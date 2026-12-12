@@ -1,0 +1,10 @@
+{
+  "name": "canoe-fkb-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Lokaler Server für den Kanu-Wettkampf: REST-API und SQLite (node:sqlite), eine Datei pro Wettkampf.",
+  "engines": {
+    "node": ">=22.13"
+  }
+}
