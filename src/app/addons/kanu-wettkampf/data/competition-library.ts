@@ -8,6 +8,9 @@ export interface Competition {
   ort: string;
   /** Datum im Format JJJJ-MM-TT. */
   von: string;
+  bis: string;
+  /** Kennung aus rulesets.ts, null solange nichts gewählt ist. */
+  regelprofil: string | null;
   status: CompetitionStatus;
 }
 
@@ -26,9 +29,33 @@ export const STATUS_LABELS: Record<CompetitionStatus, string> = {
 @Injectable({ providedIn: 'root' })
 export class CompetitionLibrary {
   private readonly state = signal<Competition[]>([
-    { id: 'w1', titel: 'Beispiel: Vereinsrennen', ort: 'Beispielort', von: '2026-12-12', status: 'aktiv' },
-    { id: 'w2', titel: 'Beispiel: Frühjahrs-Cup', ort: 'Beispielort', von: '2026-04-18', status: 'abgeschlossen' },
-    { id: 'w3', titel: 'Beispiel: Gruppenmeisterschaft', ort: 'Beispielort', von: '2027-05-08', status: 'geplant' },
+    {
+      id: 'w1',
+      titel: 'Beispiel: Vereinsrennen',
+      ort: 'Beispielort',
+      von: '2026-12-12',
+      bis: '2026-12-12',
+      regelprofil: 'dkv-allgemein',
+      status: 'aktiv',
+    },
+    {
+      id: 'w2',
+      titel: 'Beispiel: Frühjahrs-Cup',
+      ort: 'Beispielort',
+      von: '2026-04-18',
+      bis: '2026-04-19',
+      regelprofil: 'dkv-veranstaltung',
+      status: 'abgeschlossen',
+    },
+    {
+      id: 'w3',
+      titel: 'Beispiel: Gruppenmeisterschaft',
+      ort: 'Beispielort',
+      von: '2027-05-08',
+      bis: '2027-05-09',
+      regelprofil: 'dkv-veranstaltung',
+      status: 'geplant',
+    },
   ]);
 
   readonly all = this.state.asReadonly();
@@ -46,7 +73,15 @@ export class CompetitionLibrary {
     const today = new Date().toISOString().slice(0, 10);
     this.state.update((list) => [
       ...list,
-      { id, titel: 'Neuer Wettkampf', ort: '', von: today, status: 'entwurf' },
+      {
+        id,
+        titel: 'Neuer Wettkampf',
+        ort: '',
+        von: today,
+        bis: today,
+        regelprofil: null,
+        status: 'entwurf',
+      },
     ]);
     return id;
   }

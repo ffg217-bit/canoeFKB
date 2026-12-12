@@ -2,6 +2,8 @@ import { Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CompetitionLibrary } from '../data/competition-library';
+import { RULESETS } from '../data/rulesets';
+import { validateVeranstaltung } from './veranstaltung-validation';
 import { WizardLeaveService } from './wizard-leave.service';
 import { WIZARD_STEPS, WizardStep } from './wizard-steps';
 
@@ -36,10 +38,45 @@ import { WIZARD_STEPS, WizardStep } from './wizard-steps';
             Titel
             <input type="text" [value]="competition()?.titel ?? ''" (input)="setTitel($event)" />
           </label>
+
           <label>
             Ort
             <input type="text" [value]="competition()?.ort ?? ''" (input)="setOrt($event)" />
           </label>
+
+          <div class="row">
+            <label>
+              Von
+              <input type="date" [value]="competition()?.von ?? ''" (input)="setVon($event)" />
+            </label>
+            <label>
+              Bis
+              <input type="date" [value]="competition()?.bis ?? ''" (input)="setBis($event)" />
+            </label>
+          </div>
+
+          <label>
+            Regelprofil
+            <select (change)="setRegelprofil($event)">
+              <option value="" [selected]="!competition()?.regelprofil">Bitte wählen</option>
+              @for (ruleset of rulesets; track ruleset.id) {
+                <option [value]="ruleset.id" [selected]="ruleset.id === competition()?.regelprofil">
+                  {{ ruleset.label }}
+                </option>
+              }
+            </select>
+            <span class="muted small">
+              Das Profil bestimmt später die Prüfungen bei Klassen und Strecke.
+            </span>
+          </label>
+
+          @if (errors().length > 0) {
+            <ul class="errors" role="alert">
+              @for (error of errors(); track error) {
+                <li>{{ error }}</li>
+              }
+            </ul>
+          }
         } @else {
           <p class="muted">Dieser Schritt ist noch ein Platzhalter.</p>
         }
@@ -52,7 +89,9 @@ import { WIZARD_STEPS, WizardStep } from './wizard-steps';
           Zurück
         </button>
         @if (next(); as nextStep) {
-          <button type="button" class="btn-primary" (click)="go(nextStep)">Weiter</button>
+          <button type="button" class="btn-primary" [disabled]="!canContinue()" (click)="go(nextStep)">
+            Weiter
+          </button>
         } @else {
           <button type="button" class="btn-primary" (click)="start()">Wettkampf starten</button>
         }
@@ -122,16 +161,36 @@ import { WIZARD_STEPS, WizardStep } from './wizard-steps';
       min-height: 10rem;
     }
 
+    .row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 1rem;
+    }
+
     label {
       display: grid;
       gap: 0.25rem;
       font-size: 0.9rem;
     }
 
-    input {
+    .small {
+      font-size: 0.8rem;
+    }
+
+    input,
+    select {
       padding: 0.55rem 0.7rem;
       font: inherit;
+      background: #fff;
       border: 1px solid #d1d5db;
+      border-radius: 8px;
+    }
+
+    .errors {
+      margin: 0;
+      padding: 0.75rem 1rem 0.75rem 2rem;
+      color: #92400e;
+      background: #fef3c7;
       border-radius: 8px;
     }
 
@@ -179,6 +238,7 @@ export class WizardPage {
   protected readonly leave = inject(WizardLeaveService);
 
   protected readonly steps = WIZARD_STEPS;
+  protected readonly rulesets = RULESETS;
 
   private readonly params = toSignal(this.route.paramMap, {
     initialValue: this.route.snapshot.paramMap,
@@ -198,17 +258,37 @@ export class WizardPage {
   );
   protected readonly competition = computed(() => this.library.find(this.eventId()));
 
+  protected readonly errors = computed(() => validateVeranstaltung(this.competition()));
+  protected readonly canContinue = computed(
+    () => this.current().key !== 'veranstaltung' || this.errors().length === 0,
+  );
+
   protected go(step: WizardStep | null): void {
     if (!step) return;
     this.router.navigate(['/apps/kanu/neu', this.eventId(), step.key]);
   }
 
   protected setTitel(event: Event): void {
-    this.library.update(this.eventId(), { titel: (event.target as HTMLInputElement).value });
+    this.library.update(this.eventId(), { titel: this.valueOf(event) });
   }
 
   protected setOrt(event: Event): void {
-    this.library.update(this.eventId(), { ort: (event.target as HTMLInputElement).value });
+    this.library.update(this.eventId(), { ort: this.valueOf(event) });
+  }
+
+  protected setVon(event: Event): void {
+    const von = this.valueOf(event);
+    const bis = this.competition()?.bis ?? '';
+    // Liegt das Ende vor dem neuen Start, wird es mit nachgezogen.
+    this.library.update(this.eventId(), { von, bis: bis && bis < von ? von : bis });
+  }
+
+  protected setBis(event: Event): void {
+    this.library.update(this.eventId(), { bis: this.valueOf(event) });
+  }
+
+  protected setRegelprofil(event: Event): void {
+    this.library.update(this.eventId(), { regelprofil: this.valueOf(event) || null });
   }
 
   protected abort(): void {
@@ -216,8 +296,16 @@ export class WizardPage {
   }
 
   protected start(): void {
+    if (this.errors().length > 0) {
+      this.go(this.steps[0]);
+      return;
+    }
     this.library.update(this.eventId(), { status: 'aktiv' });
     this.leave.allow();
     this.router.navigateByUrl(`/apps/kanu/uebersicht/${this.eventId()}`);
+  }
+
+  private valueOf(event: Event): string {
+    return (event.target as HTMLInputElement | HTMLSelectElement).value;
   }
 }
