@@ -44,11 +44,12 @@ export function speichern(dokument) {
     inTransaktion(db, () => {
       const saisonjahr = Number.parseInt(dokument.von.slice(0, 4), 10);
       db.prepare(
-        `INSERT INTO event (id, titel, ort, von, bis, regelprofil, status, saisonjahr)
-         VALUES (1, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO event (id, titel, ort, von, bis, regelprofil, status, saisonjahr, meldeschluss)
+         VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET
            titel = excluded.titel, ort = excluded.ort, von = excluded.von, bis = excluded.bis,
-           regelprofil = excluded.regelprofil, status = excluded.status, saisonjahr = excluded.saisonjahr`,
+           regelprofil = excluded.regelprofil, status = excluded.status, saisonjahr = excluded.saisonjahr,
+           meldeschluss = excluded.meldeschluss`,
       ).run(
         dokument.titel,
         dokument.ort,
@@ -57,6 +58,7 @@ export function speichern(dokument) {
         dokument.regelprofil,
         dokument.status,
         Number.isNaN(saisonjahr) ? null : saisonjahr,
+        dokument.meldeschluss === '' ? null : dokument.meldeschluss,
       );
 
       const s = dokument.strecke;
@@ -67,7 +69,11 @@ export function speichern(dokument) {
            laenge_m = excluded.laenge_m, zielabstand_m = excluded.zielabstand_m`,
       ).run(s.tore, s.aufwaerts, s.laenge, s.zielabstand);
 
-      db.exec('DELETE FROM boat_class_selected; DELETE FROM age_class_selected;');
+      db.exec('DELETE FROM boat_class_selected; DELETE FROM age_class_selected; DELETE FROM course_gate; DELETE FROM course_sector;');
+      const torEinfuegen = db.prepare('INSERT INTO course_gate (tor_nr, richtung) VALUES (?, ?)');
+      s.richtungen.forEach((richtung, index) => torEinfuegen.run(index + 1, richtung));
+      const sektorEinfuegen = db.prepare('INSERT INTO course_sector (ende_tor) VALUES (?)');
+      for (const ende of s.sektoren) sektorEinfuegen.run(ende);
       const bootEinfuegen = db.prepare('INSERT OR IGNORE INTO boat_class_selected (boat_class) VALUES (?)');
       for (const boot of dokument.klassen.boote) bootEinfuegen.run(boot);
       const alterEinfuegen = db.prepare('INSERT OR IGNORE INTO age_class_selected (age_class) VALUES (?)');
@@ -75,14 +81,25 @@ export function speichern(dokument) {
 
       // Phasen abgleichen
       const phasenEinfuegen = db.prepare(
-        `INSERT INTO phase (id, class_key, name, datum, startzeit, intervall_s, sort_order)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO phase (id, class_key, name, datum, startzeit, intervall_s, sort_order, art, qualifikanten)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET
            class_key = excluded.class_key, name = excluded.name, datum = excluded.datum,
-           startzeit = excluded.startzeit, intervall_s = excluded.intervall_s, sort_order = excluded.sort_order`,
+           startzeit = excluded.startzeit, intervall_s = excluded.intervall_s, sort_order = excluded.sort_order,
+           art = excluded.art, qualifikanten = excluded.qualifikanten`,
       );
       dokument.zeitplan.forEach((phase, index) => {
-        phasenEinfuegen.run(phase.id, phase.klasse, phase.name, phase.datum, phase.startzeit, phase.intervallS, index);
+        phasenEinfuegen.run(
+          phase.id,
+          phase.klasse,
+          phase.name,
+          phase.datum,
+          phase.startzeit,
+          phase.intervallS,
+          index,
+          phase.art,
+          phase.qualifikanten,
+        );
       });
       const neuePhasen = new Set(dokument.zeitplan.map((phase) => phase.id));
       for (const zeile of db.prepare('SELECT id FROM phase').all()) {
@@ -100,9 +117,10 @@ export function speichern(dokument) {
         'SELECT id FROM athlete WHERE familienname = ? AND vorname = ? AND geburtsjahr = ?',
       );
       const meldungEinfuegen = db.prepare(
-        `INSERT INTO entry (id, class_key, club_id, sort_order) VALUES (?, ?, ?, ?)
+        `INSERT INTO entry (id, class_key, club_id, sort_order, status) VALUES (?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET
-           class_key = excluded.class_key, club_id = excluded.club_id, sort_order = excluded.sort_order`,
+           class_key = excluded.class_key, club_id = excluded.club_id, sort_order = excluded.sort_order,
+           status = excluded.status`,
       );
       const mitgliederLoeschen = db.prepare('DELETE FROM entry_member WHERE entry_id = ?');
       const mitgliedEinfuegen = db.prepare(
@@ -115,7 +133,7 @@ export function speichern(dokument) {
         athletEinfuegen.run(meldung.name, meldung.vorname, meldung.geburtsjahr);
         const athletId = Number(athletSuchen.get(meldung.name, meldung.vorname, meldung.geburtsjahr).id);
 
-        meldungEinfuegen.run(meldung.id, meldung.klasse, vereinId, index);
+        meldungEinfuegen.run(meldung.id, meldung.klasse, vereinId, index, meldung.status);
         mitgliederLoeschen.run(meldung.id);
         mitgliedEinfuegen.run(meldung.id, athletId);
       });
@@ -128,8 +146,10 @@ export function speichern(dokument) {
         DELETE FROM club WHERE id NOT IN (SELECT club_id FROM entry);
       `);
 
-      // Startlisten werden immer komplett neu geschrieben
-      db.exec('DELETE FROM start_slot; DELETE FROM start_list_run;');
+      // Startlisten der Vorrunde kommen aus dem Wizard und werden neu geschrieben. Die Listen von Halbfinale
+      // und Finale entstehen erst im Rennbetrieb aus dem Ergebnis der Vorphase und bleiben unberührt.
+      db.exec("DELETE FROM start_slot WHERE phase_id IN (SELECT id FROM phase WHERE art = 'lauf'); DELETE FROM start_list_run;");
+      const vorrunde = new Set(dokument.zeitplan.filter((phase) => phase.art === 'lauf').map((phase) => phase.id));
       if (dokument.startlisten) {
         const l = dokument.startlisten;
         db.prepare('INSERT INTO start_list_run (id, strategie, seed, erzeugt_am, signatur) VALUES (1, ?, ?, ?, ?)').run(
@@ -143,7 +163,7 @@ export function speichern(dokument) {
           'INSERT INTO start_slot (phase_id, position, entry_id, startnr) VALUES (?, ?, ?, ?)',
         );
         for (const liste of l.listen) {
-          if (!neuePhasen.has(liste.phaseId)) continue;
+          if (!vorrunde.has(liste.phaseId)) continue;
           for (const eintrag of liste.eintraege) {
             // Veraltete Startlisten können auf gelöschte Meldungen zeigen. Diese Plätze entfallen.
             if (!neueMeldungen.has(eintrag.meldungId)) continue;
@@ -162,7 +182,7 @@ export function laden(id) {
   return mitDatenbank(eventDatei(id), (db) => {
     migrate(db, EVENT_MIGRATIONS);
 
-    const event = db.prepare('SELECT titel, ort, von, bis, regelprofil, status FROM event WHERE id = 1').get();
+    const event = db.prepare('SELECT titel, ort, von, bis, regelprofil, status, meldeschluss FROM event WHERE id = 1').get();
     if (!event) return null;
 
     const strecke = db.prepare('SELECT tore, aufwaerts, laenge_m, zielabstand_m FROM course WHERE id = 1').get();
@@ -175,9 +195,18 @@ export function laden(id) {
       .all()
       .map((zeile) => zeile.age_class);
 
+    const richtungen = db
+      .prepare('SELECT richtung FROM course_gate ORDER BY tor_nr')
+      .all()
+      .map((zeile) => zeile.richtung);
+    const sektoren = db
+      .prepare('SELECT ende_tor FROM course_sector ORDER BY ende_tor')
+      .all()
+      .map((zeile) => zeile.ende_tor);
+
     const meldungen = db
       .prepare(
-        `SELECT e.id, a.familienname, a.vorname, a.geburtsjahr, v.name AS verein, e.class_key
+        `SELECT e.id, a.familienname, a.vorname, a.geburtsjahr, v.name AS verein, e.class_key, e.status
          FROM entry e
          JOIN entry_member m ON m.entry_id = e.id AND m.position = 1
          JOIN athlete a ON a.id = m.athlete_id
@@ -192,10 +221,11 @@ export function laden(id) {
         verein: zeile.verein,
         geburtsjahr: zeile.geburtsjahr,
         klasse: zeile.class_key,
+        status: zeile.status,
       }));
 
     const phasen = db
-      .prepare('SELECT id, class_key, name, datum, startzeit, intervall_s FROM phase ORDER BY sort_order')
+      .prepare('SELECT id, class_key, name, datum, startzeit, intervall_s, art, qualifikanten FROM phase ORDER BY sort_order')
       .all();
     const zeitplan = phasen.map((zeile) => ({
       id: zeile.id,
@@ -204,6 +234,8 @@ export function laden(id) {
       datum: zeile.datum,
       startzeit: zeile.startzeit,
       intervallS: zeile.intervall_s ?? null,
+      art: zeile.art,
+      qualifikanten: zeile.qualifikanten ?? null,
     }));
 
     let startlisten = null;
@@ -234,11 +266,14 @@ export function laden(id) {
       bis: event.bis,
       regelprofil: event.regelprofil ?? null,
       status: event.status,
+      meldeschluss: event.meldeschluss ?? '',
       strecke: {
         tore: strecke?.tore ?? null,
         aufwaerts: strecke?.aufwaerts ?? null,
         laenge: strecke?.laenge_m ?? null,
         zielabstand: strecke?.zielabstand_m ?? null,
+        richtungen,
+        sektoren,
       },
       klassen: { boote, alter },
       meldungen,

@@ -1,6 +1,15 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
-import { GeraeteEinstellung, LEERER_STAND, RennenStand } from './race.model';
+import { CompetitionLibrary } from './competition-library';
+import {
+  AusgabeFeld,
+  EinspruchArt,
+  EinspruchAuswirkung,
+  EinspruchGegenstand,
+  GeraeteEinstellung,
+  LEERER_STAND,
+  RennenStand,
+} from './race.model';
 
 const SPEICHER_SCHLUESSEL = 'canoe.geraet';
 const STANDARD_GERAET: GeraeteEinstellung = { name: 'Gerät', rolle: 'zeitnahme', torVon: 1, torBis: null };
@@ -31,6 +40,7 @@ function fehlertext(antwort: HttpErrorResponse): string {
 @Injectable({ providedIn: 'root' })
 export class RaceService {
   private readonly http = inject(HttpClient);
+  private readonly library = inject(CompetitionLibrary);
 
   readonly stand = signal<RennenStand>(LEERER_STAND);
   readonly verbunden = signal(false);
@@ -60,7 +70,16 @@ export class RaceService {
       this.verbunden.set(true);
       this.laden();
     };
-    quelle.onmessage = () => this.laden();
+    quelle.onmessage = (nachricht: MessageEvent<string>) => {
+      this.laden();
+      try {
+        const inhalt = JSON.parse(nachricht.data) as { typ?: string };
+        // Das Wettkampf-Dokument hat sich geändert (zum Beispiel neue Startliste für das Finale).
+        if (inhalt.typ === 'wettkampf') this.library.aktualisieren(id);
+      } catch {
+        // Nachrichten ohne gültigen Inhalt werden ignoriert.
+      }
+    };
     quelle.onerror = () => this.verbunden.set(false);
     this.quelle = quelle;
   }
@@ -145,5 +164,46 @@ export class RaceService {
 
   verzoegerung(sekunden: number): void {
     this.senden('verzoegerung', { sekunden });
+  }
+
+  /** Löst einen Konflikt bei den Strafen, indem ein Wert festgelegt wird. */
+  konfliktLoesen(phaseId: string, entryId: string, torNr: number, wert: number): void {
+    this.senden('konflikt', { phaseId, entryId, torNr, wert });
+  }
+
+  ausgabe(verein: string, feld: AusgabeFeld, wert: boolean): void {
+    this.senden('ausgabe', { verein, feld, wert });
+  }
+
+  /** Startliste eines Halbfinales oder Finales aus dem Ergebnis der Vorphase. Reihenfolge: erster Starter zuerst. */
+  folgeliste(phaseId: string, eintraege: string[]): void {
+    this.senden('folgeliste', { phaseId, eintraege });
+  }
+
+  kontrolle(
+    phaseId: string,
+    kontrolleur1: { name: string; landesverband: string },
+    kontrolleur2: { name: string; landesverband: string },
+  ): void {
+    this.senden('kontrolle', { phaseId, kontrolleur1, kontrolleur2 });
+  }
+
+  offiziell(phaseId: string): void {
+    this.senden('offiziell', { phaseId });
+  }
+
+  einspruch(daten: {
+    phaseId: string;
+    entryId: string | null;
+    typ: EinspruchArt;
+    gegenstand: EinspruchGegenstand;
+    beschreibung: string;
+    eingereichtVon: string;
+  }): void {
+    this.senden('einspruch', daten);
+  }
+
+  entscheidung(inquiryId: number, entscheidung: string, auswirkung: EinspruchAuswirkung, gebuehrCent: number | null): void {
+    this.senden('entscheidung', { inquiryId, entscheidung, auswirkung, gebuehrCent });
   }
 }

@@ -1,6 +1,6 @@
 # Gesamtkonzept: Eigene Kanu-Wettkampf-Webapp (V003)
 
-Version 003 vom 12.12.2026 – baut auf V002 (22.11.2026) auf und beschreibt zusätzlich den umgesetzten Stand: Vereins-App mit Add-ons, Bibliothek und Wizard, SQLite-Server mit normalisierten Tabellen, Rennbetrieb, Startuhr, Ergebnislisten und Mehrgerätebetrieb im WLAN. Fachliche Grundlage bleiben Canoe123-Wiki-Konzept, DKV WR-KSL 2026 und ICF-Regeln 2025/2026 inkl. beschlossener Änderungen 2027.
+Version 003 vom 12.12.2026 (Stand 19.12.2026, Nachträge: Finalrunden, DM-Format, Torliste, Meldestatus, Liveanzeige) – baut auf V002 (22.11.2026) auf und beschreibt zusätzlich den umgesetzten Stand: Vereins-App mit Add-ons, Bibliothek und Wizard, SQLite-Server mit normalisierten Tabellen, Rennbetrieb, Startuhr, Ergebnislisten, Kontrolle mit Fristen und Einsprüchen, Mehrgerätebetrieb im WLAN sowie Export, Import und Sicherungen. Fachliche Grundlage bleiben Canoe123-Wiki-Konzept, DKV WR-KSL 2026 und ICF-Regeln 2025/2026 inkl. beschlossener Änderungen 2027.
 
 
 ## 0. Änderungen gegenüber V002
@@ -12,6 +12,13 @@ V002 war ein reines Fachkonzept. V003 ergänzt, was inzwischen gebaut ist, und k
 - Neu: lokaler **Server mit SQLite**, eine Datei pro Wettkampf, normalisierte Tabellen (Kapitel 23).
 - Neu: **Rennbetrieb**, **Startuhr**, **Ergebnislisten** mit Druckansicht (Kapitel 24).
 - Neu: **Mehrgerätebetrieb** im WLAN mit Rollen und Live-Aktualisierung (Kapitel 25).
+- Neu (Stand 19.12.2026): **Kontrolle durch zwei Kampfrichter, Einspruchsfrist und Einsprüche** auf dem Weg von vorläufig zu offiziell (Kapitel 24).
+- Neu (Stand 19.12.2026): **Liveanzeige** als reine Anzeigeseite für ein großes Display (Kapitel 12 und 24).
+- Neu (Stand 19.12.2026): **DM-Format** mit Starterzahl-Tabelle, Hoffnungslauf und Gesamtplatzierung nach WR-KSL 3.6.1 (Kapitel 7 und 24).
+- Neu (Stand 19.12.2026): **Strecke mit Torliste, Richtung je Tor und Abschnitten**, Strafen-Geräte nach Abschnitt, Konflikterkennung bei widersprüchlichen Eingaben (Kapitel 4 und 25).
+- Neu (Stand 19.12.2026): **Meldeschluss, Nachmeldung, Abmeldung** und **Startnummernausgabe** als Checkliste je Verein (Kapitel 6 und 22).
+- Neu (Stand 19.12.2026): **Halbfinale und Finale** mit Qualifikanten, Startliste aus dem Vorphasen-Ergebnis und Gesamtplatzierung (Kapitel 22 und 24).
+- Neu (Stand 19.12.2026): **Export und Import** ganzer Wettkämpfe als SQLite-Datei und **automatische Sicherungen** (Kapitel 23).
 - Geändert (Kapitel 3): Backend ohne Fastify, nur `node:http`. SQLite über das in Node.js eingebaute `node:sqlite` statt `better-sqlite3`. Live-Aktualisierung über Server-Sent Events statt WebSocket.
 - Neu: Umsetzungsstand je Kapitel und Fahrplan (Kapitel 26), Arbeitsweise (Kapitel 27).
 - Vorgemerkt, noch nicht gebaut: Import und Export ganzer Wettkämpfe in der Bibliothek (Kapitel 22 und 26).
@@ -464,7 +471,7 @@ Die Details stehen in `docs/architektur.md`.
 
 ## 22. Bibliothek und Wizard (V003)
 
-**Bibliothek** (`/apps/kanu`): alle Wettkämpfe nach Status gruppiert (aktiv, Entwurf, geplant, abgeschlossen), Button "Neuer Wettkampf". Entwürfe öffnen den Wizard, alle anderen die Übersicht. Die Schaltfläche "Import / Export" ist vorgemerkt und deaktiviert (siehe Kapitel 26).
+**Bibliothek** (`/apps/kanu`): alle Wettkämpfe nach Status gruppiert (aktiv, Entwurf, geplant, abgeschlossen), Button "Neuer Wettkampf". Entwürfe öffnen den Wizard, alle anderen die Übersicht. Mit "Wettkampf importieren" wird eine zuvor exportierte Datei eingelesen, der Export steht in der Übersicht des Wettkampfs (Kapitel 23).
 
 **Status eines Wettkampfs:** `entwurf` (im Wizard), `geplant` (fertig angelegt, noch nicht gestartet), `aktiv` (Rennbetrieb läuft), `abgeschlossen` (nur Ansehen).
 
@@ -472,12 +479,12 @@ Die Details stehen in `docs/architektur.md`.
 
 | Schritt | Inhalt | Prüfung |
 |---|---|---|
-| Veranstaltung | Titel, Ort, Zeitraum, Regelprofil | Pflichtangaben; Ende nicht vor Start |
-| Strecke | Tore, Aufwärtstore, Länge, Zielabstand | Pflichtangaben sperren; Abweichungen vom Regelprofil nur als Hinweis (Kapitel 4) |
+| Veranstaltung | Titel, Ort, Zeitraum, Regelprofil, Meldeschluss (Vorschlag: vierter Montag vor der Veranstaltung) | Pflichtangaben; Ende nicht vor Start |
+| Strecke | Tore, Aufwärtstore, Länge, Zielabstand; Torliste mit Richtung je Tor (grün ab, rot auf) und Abschnittsenden (Sektor-Hütten) | Pflichtangaben sperren; Abweichungen vom Regelprofil nur als Hinweis (Kapitel 4) |
 | Klassen | Bootsklassen und Altersklassen als Auswahl, daraus alle Kombinationen | mindestens je eine Auswahl |
-| Meldungen | Formular, Einfügen aus Tabelle (Tab oder Semikolon), Testmeldungen | mindestens eine Meldung; Hinweise zu Altersklasse, Dubletten, Doppelstart (Kapitel 5 und 6) |
-| Zeitplan | Vorschlag mit Lauf 1 und Lauf 2 je Klasse, danach bearbeitbar | Datum im Zeitraum, Zeit, Intervall; Hinweise zu Intervall unter 45 s, weniger als 60 Minuten zwischen den Läufen, Überschneidungen (Kapitel 7 und 8) |
-| Startlisten | Los oder Meldereihenfolge, eine Startnummer je Athlet, Lauf 2 wie Lauf 1 | Startlisten müssen zum aktuellen Stand von Meldungen und Zeitplan passen |
+| Meldungen | Formular, Einfügen aus Tabelle (Tab oder Semikolon), Testmeldungen; Meldestatus gemeldet, nachgemeldet (automatisch nach dem Meldeschluss), abgemeldet | mindestens eine Meldung; Hinweise zu Altersklasse, Dubletten, Doppelstart (Kapitel 5 und 6) |
+| Zeitplan | Vorschlag "zwei Läufe", "Vorlauf, Halbfinale, Finale" oder "Deutsche Meisterschaft", danach bearbeitbar; je Phase Art (Lauf, Hoffnungslauf, Halbfinale, Finale) und Qualifikanten | Datum im Zeitraum, Zeit, Intervall; Hinweise zu Intervall unter 45 s, weniger als 60 Minuten zwischen den Läufen, Überschneidungen (Kapitel 7 und 8) |
+| Startlisten | Los oder Meldereihenfolge, eine Startnummer je Athlet, Lauf 2 wie Lauf 1; Halbfinale und Finale bekommen ihre Liste erst im Rennbetrieb | Startlisten müssen zum aktuellen Stand von Meldungen und Zeitplan passen |
 
 - Abschluss: "Wettkampf starten" (Status aktiv, öffnet die Übersicht) oder "Als geplant speichern".
 - Wer den Wizard mitten im Ablauf verlässt, bekommt ein Bestätigungs-Popup ("Geführten Ablauf verlassen?"). Die Eingaben sind bereits gespeichert, der Wettkampf bleibt Entwurf.
@@ -503,7 +510,8 @@ Der Server liegt im Ordner `server/` und braucht keine zusätzlichen Pakete (`no
 | Klassen | `boat_class_selected`, `age_class_selected` |
 | Teilnehmer | `club`, `athlete`, `entry`, `entry_member` (Person und Meldung getrennt, Crew-Modell wie in Kapitel 6) |
 | Zeitplan und Startlisten | `phase`, `start_list_run`, `start_slot` |
-| Rennbetrieb | `run`, `penalty`, `phase_state`, `race_setting`, `audit_log` |
+| Rennbetrieb | `run`, `penalty`, `phase_state` (Status, Kontrolle, Fristende), `race_setting`, `audit_log` |
+| Kontrolle und Einsprüche | `inquiry` (Einspruch, Protest, Berufung mit Entscheidung, Auswirkung und Gebühr) |
 
 **Speichern:** Das Dokument des Wizards wird in einer Transaktion abgeglichen. Meldungen und Phasen werden aktualisiert, ergänzt oder gelöscht, nicht komplett ersetzt. So bleiben Zeiten und Strafen erhalten, wenn jemand den Wizard noch einmal öffnet. Wird eine Meldung gelöscht, verschwinden ihre Läufe mit.
 
@@ -517,7 +525,21 @@ Der Server liegt im Ordner `server/` und braucht keine zusätzlichen Pakete (`no
 | GET | `/api/competitions` | alle Wettkämpfe |
 | GET | `/api/competitions/:id/race` | Rennstand: Phasenstatus, Läufe, Zeiten, Strafen, Verzögerung |
 | POST | `/api/competitions/:id/race/<aktion>` | `start`, `ziel`, `zeit`, `strafe`, `irm`, `phase`, `verzoegerung` |
+| POST | `/api/competitions/:id/race/kontrolle` | Kontrolle durch zwei Kampfrichter quittieren, startet die Einspruchsfrist |
+| POST | `/api/competitions/:id/race/offiziell` | Phase offiziell setzen (nach Frist und ohne offene Einsprüche) |
+| POST | `/api/competitions/:id/race/einspruch` | Einspruch, Protest oder Berufung erfassen |
+| POST | `/api/competitions/:id/race/entscheidung` | Einspruch entscheiden |
+| GET | `/api/competitions/:id/export` | Wettkampf als SQLite-Datei herunterladen |
+| POST | `/api/import` | SQLite-Datei als neuen Wettkampf einlesen |
 | GET | `/api/competitions/:id/events` | Live-Kanal (Server-Sent Events) |
+
+**Sicherungen, Export und Import:**
+
+- Nach Änderungen schreibt der Server höchstens einmal pro Minute eine Sicherung nach `server/data/backups/<id>/`, bei Statuswechseln und Entscheidungen sofort. Es bleiben die letzten 30 je Wettkampf. Mit `CANOE_BACKUP_DIR` lässt sich ein USB-Stick oder zweiter Datenträger wählen.
+- Der Export liefert eine konsistente Kopie der Wettkampf-Datei (SQLite `VACUUM INTO`), inklusive Zeiten, Strafen, Einsprüchen und Protokoll.
+- Der Import legt aus einer solchen Datei einen **neuen** Wettkampf mit neuer ID an. Geprüft werden Dateikopf, Integrität, die nötigen Tabellen und die Schema-Version. Ältere Dateien werden auf den aktuellen Stand gebracht, Dateien aus einer neueren Version der App werden abgelehnt.
+- Sicherungen sind normale Wettkampf-Dateien und lassen sich über den Import wiederherstellen.
+- Die Dateien enthalten personenbezogene Daten von Athleten (Namen, Geburtsjahre, Vereine). Der Export fragt deshalb vorher nach. Importiert werden sollten nur Dateien aus vertrauenswürdiger Quelle.
 
 Wettkampf-IDs werden Teil des Dateinamens und sind daher auf `A-Z a-z 0-9 _ -` beschränkt. Der Server lauscht standardmäßig nur auf `127.0.0.1` (Kapitel 25).
 
@@ -530,20 +552,47 @@ Wettkampf-IDs werden Teil des Dateinamens und sind daher auf `A-Z a-z 0-9 _ -` b
 - Eingabeformate für die Fahrzeit: `92.45`, `92,45`, `1:32.45`.
 - Jede Aktion wird mit Zeit und Gerätename im `audit_log` protokolliert.
 
-**Phasenstatus** (Kapitel 10, vereinfacht): `geplant` → `läuft` (automatisch beim ersten Start) → `vorläufig` → `offiziell`. Offiziell ist nur aus vorläufig erreichbar. Eine offizielle Phase ist gesperrt; Wiederöffnen geht nur mit protokolliertem Grund. Fristen, Kontrolle durch zwei Kampfrichter und Einsprüche sind noch nicht umgesetzt (Kapitel 26).
+**Phasenstatus und Ergebnisfreigabe** (Kapitel 10): `geplant` → `läuft` (automatisch beim ersten Start) → `vorläufig` → `kontrolliert` → `offiziell`.
+
+- **Vorläufig:** alle Läufe sind im Ziel, das Ergebnis darf ausgehängt werden. Die Einspruchsfrist beginnt noch nicht.
+- **Kontrolliert:** zwei verschiedene Kampfrichter quittieren, dass sie Zeitnahme und Ergebniserfassung gegen die Wertungsunterlagen geprüft haben (Namen, bei DKV-Veranstaltungen und Deutschen Meisterschaften zusätzlich verschiedene Landesverbände). Damit beginnt die **Einspruchsfrist**, 15 Minuten bei DKV-Profilen, 5 Minuten bei ICF-Profilen. Die Werte sind Profilparameter in `server/src/regeln.js`.
+- **Einsprüche:** Einspruch, Protest oder Berufung mit Gegenstand (Wertung, Fahrzeit, Nachstart, Sonstiges), betroffenem Starter, Beschreibung und Absender. Neue Einsprüche sind bei vorläufigen Phasen und innerhalb der Frist möglich, danach nicht mehr. Die Entscheidung hält Text, Auswirkung (keine Änderung, Wertung geändert, Nachstart gewährt) und eine optionale Gebühr fest.
+- **Hemmung:** Solange ein Einspruch offen ist, lässt sich die Phase nicht offiziell setzen. Nach Ablauf der Frist und ohne offene Einsprüche geht "Offiziell setzen".
+- **Verfall der Kontrolle:** Ändert sich nach der Kontrolle eine Zeit, ein Strafwert oder ein Kennzeichen, wird die Phase wieder vorläufig. Die Frist beginnt erst nach einer neuen Kontrolle.
+- **Offiziell:** die Phase ist gesperrt. Wiederöffnen geht nur auf "vorläufig" und nur mit protokolliertem Grund.
+
+Alle Schritte stehen im Audit-Protokoll. Die Frist läuft nach der Serveruhr, nicht nach der Uhr eines Browsers.
+
+**Meldestatus:** Eine Meldung ist `gemeldet`, `nachgemeldet` (automatisch, wenn sie nach dem Meldeschluss erfasst wird, ohne Anspruch auf einen leistungsgerechten Startplatz) oder `abgemeldet` (Startgeld verfällt, Boot ist nicht mehr startberechtigt). Abgemeldete Boote zählen nicht bei den Starterzahlen, den Startlisten und den Ergebnissen. Wer sich nach dem Erzeugen der Startlisten abmeldet, macht sie "veraltet".
+
+**Startnummernausgabe** (`/apps/kanu/ausgabe/:id`): Checkliste je Verein mit Pass da, Startgeld bezahlt, Pfand und Nummern zurück. Die Haken werden auf dem Server gespeichert und gelten für alle Geräte.
+
+**Halbfinale, Finale und Hoffnungslauf** (Kapitel 7 und 8): Eine Phase hat eine Art (`lauf`, `hoffnungslauf`, `halbfinale`, `finale`). Läufe der Vorrunde werden zusammen gewertet, der beste zählt. Hoffnungslauf, Halbfinale und Finale sind eigene Stufen mit einer Zahl von Qualifikanten.
+
+- **Startliste aus der Vorphase:** Sobald die Vorphase mindestens vorläufig ist, zeigt der Rennbetrieb die Qualifikanten und erzeugt auf Knopfdruck die Startliste. Quelle des Hoffnungslaufs sind die Läufe, Quelle des Halbfinales die Läufe und der Hoffnungslauf, Quelle des Finales das Halbfinale (ohne Halbfinale die Läufe).
+- **Gleichstand an der Grenze:** Alle Starter mit dem Platz des letzten Qualifikanten kommen weiter, auch wenn es dadurch mehr als die vorgesehene Zahl sind. Es gibt keine Nachrücker.
+- **Startfolge:** umgekehrt zum Ergebnis der Vorphase, der Beste startet zuletzt. Die Startnummer bleibt die der Veranstaltung.
+- **Festschreiben:** Die Liste lässt sich neu erzeugen, solange in der Phase noch niemand gestartet ist. Danach ist sie fest. Der Server prüft Klasse, Startnummern und Vorphasenstatus und protokolliert den Vorgang.
+- **Hoffnungslauf (nur Schüler, DM):** Teilnehmer sind alle platzierten Starter der Qualifikation, die nicht direkt ins Halbfinale kommen. Im Halbfinale stehen die besten der Qualifikation (Zahl im Halbfinale) und die besten des Hoffnungslaufs (Zahl im Hoffnungslauf). Die Startfolge im Halbfinale folgt dem Ergebnis der Qualifikation, auch für die Starter aus dem Hoffnungslauf. Für den Hoffnungslauf selbst nennt die Regel keine Startfolge, die App startet umgekehrt zur Qualifikation.
+- **Gesamtplatzierung (WR-KSL 3.6.1):** Finalteilnehmer nach dem Finale, wer dort keine gültige Platzierung hat, nach dem Halbfinale. Halbfinalteilnehmer nach dem Halbfinale, ohne gültige Platzierung nach der Qualifikation. Alle übrigen nach der Qualifikation, bei Schülern die Teilnehmer des Hoffnungslaufs nach dessen Platzierung. Ein Gleichstand innerhalb einer Gruppe bleibt gemeinsamer Platz.
+- **Starterzahl-Tabelle (WR-KSL 3.4.3):** Der Zeitplan-Vorschlag "Deutsche Meisterschaft" setzt je Klasse die Zahlen nach der Zahl der gemeldeten Boote (ohne Abmeldungen), getrennt für U12 und U14 (mit Hoffnungslauf) und ab U16. Für weniger als 5 Boote nennt die Regel keine Zahlen, dort gibt es nur die Qualifikation. Weichen die Zahlen im Zeitplan von der Tabelle ab, erscheint ein Hinweis.
+- **Prüfungen im Wizard:** Halbfinale und Finale brauchen einen Lauf davor und eine Zahl von Qualifikanten, je Klasse höchstens ein Halbfinale und ein Finale. Hinweise gibt es zur zeitlichen Reihenfolge und zu den ICF-Zahlen (Level 1: Halbfinale mit 30, Finale mit 12).
+- Die Zahl der Qualifikanten lässt sich im Zeitplan jederzeit von Hand ändern.
 
 **Kennzeichen:** intern einheitlich DNS, DNF, DSQ, DQB; gedruckt je Regelprofil. DKV-Profile: NG, NIZ, DIS-L, DIS-V. ICF-Profile: DNS, DNF, DSQ, DQB. DQB streicht alle Ergebnisse des Sportlers in der Veranstaltung.
 
 **Startuhr** (`/apps/kanu/startuhr/:id`): Tageszeit, nächster Starter mit Startnummer, Name, Verein und Countdown (überfällig zählt als +mm:ss), die nächsten drei, die Boote auf der Strecke mit laufender Zeit und Zielknopf. Die **Startverzögerung** (+10 s, +30 s, +1 min, −10 s, Zurücksetzen) verschiebt alle noch nicht gestarteten Boote, ohne die Startliste zu ändern. Vollbildmodus für ein großes Display.
 
-**Ergebnislisten** (`/apps/kanu/ergebnisse/:id`): je Klasse Platz, Startnummer, Name, Verein, je Lauf Fahrzeit + Strafen = Ergebnis, bestes Ergebnis. Statusplakette "Vorläufig" oder "Offiziell" (offiziell nur, wenn alle Phasen der Klasse offiziell sind), Zeitstempel, Druckansicht über den Browser (Druck-CSS, Navigation ausgeblendet).
+**Ergebnislisten** (`/apps/kanu/ergebnisse/:id`): je Klasse Platz, Startnummer, Name, Verein, je Lauf Fahrzeit + Strafen = Ergebnis, bestes Ergebnis. Statusplakette je Klasse nach der am wenigsten fortgeschrittenen Phase ("Vorläufig – Einspruchsfrist beginnt nach der Kontrolle", "Kontrolliert – Einspruchsfrist bis hh:mm:ss", "Offiziell"), Zeitstempel, Protokoll-Nr. als Versionsnummer des Aushangs, bei offiziellen Listen Unterschriftszeile für den Hauptschiedsrichter, Druckansicht über den Browser (Druck-CSS, Navigation ausgeblendet).
 
 Wertung (DKV, Kapitel 9):
 
 - Ergebnis eines Laufs = Fahrzeit + Strafsekunden. Bei mehreren Läufen derselben Klasse zählt der **beste**.
 - Gleichstand: der schlechtere Lauf entscheidet. Ist auch er gleich oder gibt es keinen zweiten Lauf, gibt es eine gemeinsame Platzierung und der folgende Platz entfällt.
 - Wer nur Kennzeichen hat (zum Beispiel nur nicht gestartet), wird nicht platziert.
-- Noch nicht umgesetzt: Mannschaftswertung, Halbfinale und Finale mit Qualifikanten, Cup-Punkte, ICF-Gleichstandsregel nach Weltrangliste.
+- Noch nicht umgesetzt: Mannschaftswertung, Kayak Cross, Cup-Punkte, ICF-Gleichstandsregel nach Weltrangliste.
+
+**Liveanzeige** (`/apps/kanu/live/:id`): reine Anzeige ohne Eingabe, für ein großes Display. Sie belegt den ganzen Bildschirm (dunkler Hintergrund, große Schrift) und aktualisiert sich über den Live-Kanal. Gezeigt werden der nächste Starter mit Countdown und die folgenden, die Boote auf der Strecke mit laufender Zeit, die zuletzt im Ziel mit Zeit, Strafen, Ergebnis und Platz sowie eine Ergebnistabelle, die alle zehn Sekunden zur nächsten Klasse mit Ergebnissen wechselt (Kennzeichnung "vorläufig", solange nicht alle Phasen offiziell sind). Mit `?ansicht=start`, `?ansicht=ziel` oder `?ansicht=ergebnis` zeigt eine Seite nur einen dieser Teile, so lassen sich Startanzeige, Zielanzeige und Ergebnistafel auf getrennten Bildschirmen betreiben. Die Taste F schaltet den Vollbildmodus um.
 
 ## 25. Mehrgerätebetrieb im WLAN (V003)
 
@@ -551,34 +600,35 @@ Wertung (DKV, Kapitel 9):
 - **Live-Aktualisierung:** Jede Seite im Rennbetrieb hält eine SSE-Verbindung. Ändert ein Gerät etwas, laden alle anderen den Stand neu (Anzeige "Live verbunden"). Der Server ist die einzige Wahrheit.
 - **Geräte-Seite** (`/apps/kanu/geraet/:id`): Gerätename und Rolle werden im Browser des Geräts gespeichert. Sie zeigt die Adressen, unter denen Tablets die Seite öffnen können.
   - Rolle **Zeitnahme**: großer Startknopf für den nächsten Starter, Zielknöpfe für Boote auf der Strecke.
-  - Rolle **Strafen** (Torrichter): Auswahl der Phase und des Starters, Raster nur für die Tore des eigenen Abschnitts (erstes und letztes Tor einstellbar).
-- Zeit und Strafen werden bei jeder Eingabe sofort an den Server gesendet; letzter Eintrag gewinnt, jeder Eintrag steht im Audit-Protokoll.
+  - Rolle **Strafen** (Torrichter): Auswahl der Phase und des Starters, Raster nur für die Tore des eigenen Abschnitts. Der Abschnitt wird aus der Liste der Sektoren der Strecke gewählt (oder erstes und letztes Tor von Hand). Das Raster zeigt je Tor die Richtung (grün ab, rot auf).
+- Zeit und Strafen werden bei jeder Eingabe sofort an den Server gesendet. Jeder Eintrag steht im Audit-Protokoll.
+- **Konflikte:** Widerspricht ein anderes Gerät einem vorhandenen Strafwert, wird das nicht still überschrieben. Das Tor wird als Konflikt markiert, im Rennbetrieb rot hervorgehoben, und eine Kontrolle ist erst möglich, wenn der richtige Wert angetippt wurde. Korrigiert dasselbe Gerät sich selbst, ist das kein Konflikt.
 
 ## 26. Umsetzungsstand und Fahrplan (V003)
 
 | Bereich (Kapitel) | Stand |
 |---|---|
-| Veranstaltung, Strecke (4) | umgesetzt ohne Kampfgericht, Logos, Richtung je Tor und Sektoren |
+| Veranstaltung, Strecke (4) | umgesetzt mit Torliste, Richtung und Abschnitten; Kampfgericht, Logos, Zwischenzeiten, Kayak-Cross-Elemente offen |
 | Klassen (5) | Auswahl und Altersprüfung umgesetzt; Regeln für C2-Mischklassen, Zusammenlegung und Seniorenwechsel offen |
-| Teilnehmer (6) | Einzelmeldung, Tabellenimport, Dubletten- und Doppelstartwarnung umgesetzt; Meldeschluss, Nach- und Abmeldung, Mannschaften, C2-Eingabe, Pass-Checkliste offen (Datenmodell vorbereitet) |
-| Zeitplan (7) | Lauf 1 und Lauf 2 je Klasse mit Warnungen; Phasen-Graph, DM-Starterzahlen, relative Zeiten offen |
-| Startlisten (8) | Los und Meldereihenfolge, Startnummer je Athlet, Sperre durch Veralten; Rangliste, Cup-Stand, Zusatzpausen offen |
+| Teilnehmer (6) | Einzelmeldung, Tabellenimport, Dubletten- und Doppelstartwarnung, Meldeschluss, Nach- und Abmeldung, Checkliste je Verein umgesetzt; Mannschaften, C2-Eingabe, Ummeldung, Mannschaftsbestätigung offen (Datenmodell vorbereitet) |
+| Zeitplan (7) | Läufe, Hoffnungslauf, Halbfinale und Finale je Klasse mit Qualifikanten, Warnungen und DM-Starterzahl-Tabelle; Kayak Cross, freier Phasen-Graph mit Finale B, relative Zeiten offen |
+| Startlisten (8) | Los und Meldereihenfolge, Startnummer je Athlet, Folgelisten aus dem Vorphasen-Ergebnis, Sperre durch Veralten; Rangliste, Cup-Stand, Zusatzpausen offen |
 | Rennbetrieb (9) | Zeiten, Strafen, Kennzeichen, DKV-Wertung umgesetzt; zwei Zeitkanäle, Impulse, Lichtschranke offen |
-| Kontrolle und Fristen (10) | Phasenstatus mit Sperre umgesetzt; Fristen, Zwei-Kampfrichter-Kontrolle, Einsprüche offen |
+| Kontrolle und Fristen (10) | Status vorläufig, kontrolliert, offiziell mit Sperre, Zwei-Kampfrichter-Kontrolle, Einspruchsfrist als Profilparameter, Einsprüche mit Entscheidung und Gebühr umgesetzt; Berufungs-Fristen (eine Woche beim Ressortleiter), Jury-Verfahren, Kayak-Cross-Ausnahmen, Hemmung der Frist über das Fristende hinaus, Einspruchs-Aushang offen |
 | Terminals (11) | Rollen Zeitnahme und Strafen als Browser-Seiten; Anmeldung per QR, PIN, Sektor-Bestätigung, Konflikterkennung, Offline-Warteschlange offen |
-| Anzeigen (12), Berichte (13) | Startuhr und Druckansicht der Ergebnisse; Zielanzeige, Ergebnistafel, PDF-Export, Zeitplan- und Startlistendruck offen |
-| Datensicherung (14) | SQLite mit WAL und Audit-Protokoll; Snapshots, Standby-Gerät, Import und Export in der Bibliothek offen |
+| Anzeigen (12), Berichte (13) | Startuhr, Liveanzeige (Start, Ziel, Ergebnis) und Druckansicht der Ergebnisse; Hardware-Anzeigen, PDF-Export, Zeitplan- und Startlistendruck offen |
+| Datensicherung (14) | SQLite mit WAL, Audit-Protokoll, automatische Sicherungen, Export und Import ganzer Wettkämpfe umgesetzt; Standby-Gerät mit laufender Übernahme, Übernahme einzelner Teile (zum Beispiel nur Meldungen) offen |
 | Regelprofile (16) | Profilauswahl und Prüfungen für DKV; Profile als versionierte Datensätze und ICF-Prüfungen offen |
 
 **Nächste Schritte (Vorschlag):**
 
-1. Kontrolle, Fristen und Einsprüche (Kapitel 10) für den Weg von vorläufig zu offiziell.
-2. Halbfinale und Finale mit Qualifikanten (Phasen-Graph, Kapitel 7), danach DM-Format.
-3. Strecke mit Torliste, Richtung und Sektoren, Strafen-Geräte nach Sektor.
-4. Import und Export ganzer Wettkämpfe in der Bibliothek (SQLite-Datei, Prüfung der Schema-Version beim Import, Hinweis auf personenbezogene Daten).
-5. Auslieferung der fertigen Oberfläche durch den Server (statt Entwicklungsserver), PWA, Snapshots.
+1. Mannschaften und C2 (Crew-Modell, Altersklassenregeln, Teamzeit mit 15-s-Regel).
+2. Kayak Cross.
+3. Strafen-Geräte mit Sektor-Bestätigung (Vorschlag und Bestätigung), Anmeldung per QR-Code, Offline-Warteschlange.
+4. Auslieferung der fertigen Oberfläche durch den Server (statt Entwicklungsserver), PWA, Standby-Gerät.
+5. Berichte: PDF-Export, Zeitplan und Startlisten als Druckvorlagen, Zielanzeige und Ergebnistafel (Kapitel 12 und 13).
 
-**Hinweis zum Teststand:** Der Servercode (Speichern, Rennbetrieb, Statuswechsel, Live-Kanal, Migration) und die reine Rechenlogik (Wertung mit Gleichstand und Kennzeichen, Zeiteingabe, Prüfregeln, Startlisten) wurden mit automatischen Tests geprüft. Die Oberfläche läuft im Entwicklungsbetrieb; ein Rennen mit echten Tablets im WLAN ist noch nicht erprobt.
+**Hinweis zum Teststand:** Der Servercode (Speichern, Rennbetrieb, Statuswechsel, Kontrolle und Fristen, Einsprüche, Live-Kanal, Migration, Export, Import, Sicherungen) und die reine Rechenlogik (Wertung mit Gleichstand und Kennzeichen, Qualifikation und Gesamtplatzierung, Zeiteingabe, Prüfregeln, Startlisten) wurden mit automatischen Tests geprüft. Die Oberfläche läuft im Entwicklungsbetrieb; ein Rennen mit echten Tablets im WLAN ist noch nicht erprobt.
 
 ## 27. Arbeitsweise (V003)
 

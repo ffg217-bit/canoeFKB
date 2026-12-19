@@ -1,6 +1,6 @@
 # canoeFKB
 
-Vereins-App mit Add-ons. Das erste Add-on ist **Kanu-Wettkampf**: Bibliothek aller Wettkämpfe, Wizard zum Anlegen, Rennbetrieb mit Startuhr und Ergebnislisten, Geräte im WLAN. Die Daten liegen in SQLite (eine Datei pro Wettkampf).
+Vereins-App mit Add-ons. Das erste Add-on ist **Kanu-Wettkampf**: Bibliothek aller Wettkämpfe, Wizard zum Anlegen, Rennbetrieb mit Startuhr, Liveanzeige, Ergebnislisten und Finalrunden (bis zum DM-Format), Kontrolle mit Einspruchsfrist und Einsprüchen, Geräte im WLAN, Export und Import. Die Daten liegen in SQLite (eine Datei pro Wettkampf).
 
 ## Voraussetzungen
 
@@ -26,11 +26,14 @@ Der Server schreibt die erreichbaren Adressen in die Konsole. Beim ersten Start 
 
 ## Daten
 
-Alle Wettkampfdaten liegen in `server/data/` (nicht im Repository). Zurücksetzen: Server beenden und den Ordner löschen. Einen Wettkampf sichern oder weitergeben: seine Datei in `server/data/events/` kopieren.
+Alle Wettkampfdaten liegen in `server/data/` (nicht im Repository). Zurücksetzen: Server beenden und den Ordner löschen.
+
+- **Export und Import:** In der Übersicht eines Wettkampfs gibt es "Exportieren", in der Bibliothek "Wettkampf importieren". Die Datei enthält personenbezogene Daten.
+- **Sicherungen:** Der Server legt automatisch Sicherungen in `server/data/backups/` an (höchstens eine pro Minute, die letzten 30 je Wettkampf). Sie lassen sich über den Import wiederherstellen. Mit `CANOE_BACKUP_DIR` kann ein USB-Stick als Ziel dienen.
 
 ## Stand
 
-Prototyp, in Entwicklung. Umgesetzt sind Wizard, Rennbetrieb, Startuhr, Ergebnislisten mit Druckansicht und Geräte-Rollen. Noch offen sind unter anderem Kontrolle und Fristen, Einsprüche, Halbfinale und Finale, Mannschaften sowie Import und Export in der Bibliothek. Die genaue Liste steht in Kapitel 26 des Gesamtkonzepts.
+Prototyp, in Entwicklung. Umgesetzt sind Wizard, Rennbetrieb, Startuhr, Ergebnislisten mit Druckansicht, Kontrolle mit Einspruchsfrist, Einsprüche, Geräte-Rollen, Export, Import und Sicherungen. Noch offen sind unter anderem Mannschaften und C2, Kayak Cross und PDF-Export. Die genaue Liste steht in Kapitel 26 des Gesamtkonzepts.
 
 ## Dokumentation
 

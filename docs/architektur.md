@@ -29,7 +29,7 @@ src/app/
       kanu.routes.ts    Routen
       data/             Datendienste und Datenmodell
       pages/            Seiten (Bibliothek, Übersicht, Rennbetrieb, Startuhr, Ergebnisse, Gerät)
-      race/             Rechenlogik und kleine Bausteine des Rennbetriebs
+      race/             Rechenlogik und Bausteine des Rennbetriebs (Wertung, Qualifikation, Zeiten, Tor-Raster, Kontrolle, Einsprüche, Startliste für Finalrunden)
       wizard/           Wizard zum Anlegen, Prüfregeln, Schritt-Komponenten
 server/
   src/                  Server (node:http, node:sqlite)
@@ -57,13 +57,15 @@ Regeln:
 |---|---|---|
 | `/apps/kanu` | Bibliothek | alle Wettkämpfe nach Status, Button "Neuer Wettkampf" |
 | `/apps/kanu/neu/:eventId/:step` | Wizard | sechs Schritte, endet mit "Wettkampf starten" |
-| `/apps/kanu/uebersicht/:id` | Übersicht | Phasen, nächste Starts, Zugänge zum Rennbetrieb |
-| `/apps/kanu/rennen/:id` | Rennbetrieb | Start, Ziel, Strafen, Kennzeichen, Phasenstatus |
+| `/apps/kanu/uebersicht/:id` | Übersicht | Phasen, nächste Starts, Zugänge zum Rennbetrieb, Export, Wettkampf abschließen |
+| `/apps/kanu/rennen/:id` | Rennbetrieb | Start, Ziel, Strafen, Kennzeichen, Phasenstatus, Kontrolle, Einsprüche |
 | `/apps/kanu/startuhr/:id` | Startuhr | Countdown, Startverzögerung, Boote auf der Strecke |
 | `/apps/kanu/ergebnisse/:id` | Ergebnisse | Ergebnislisten je Klasse, Druckansicht |
-| `/apps/kanu/geraet/:id` | Gerät | Rolle Zeitnahme oder Strafen, Adressen für Tablets |
+| `/apps/kanu/live/:id` | Liveanzeige | reine Anzeige für ein großes Display (`?ansicht=start`, `ziel` oder `ergebnis`) |
+| `/apps/kanu/ausgabe/:id` | Startnummernausgabe | Checkliste je Verein |
+| `/apps/kanu/geraet/:id` | Gerät | Rolle Zeitnahme oder Strafen mit Abschnitt, Adressen für Tablets |
 
-Status eines Wettkampfs: `entwurf`, `geplant`, `aktiv`, `abgeschlossen`. Phasenstatus: `geplant`, `läuft`, `vorläufig`, `offiziell`.
+Status eines Wettkampfs: `entwurf`, `geplant`, `aktiv`, `abgeschlossen`. Phasenstatus: `geplant`, `läuft`, `vorläufig`, `kontrolliert`, `offiziell`. Der Status "Einspruch offen" ergibt sich aus offenen Einträgen in `inquiry`.
 
 ## Daten im Browser
 
@@ -73,16 +75,21 @@ Status eines Wettkampfs: `entwurf`, `geplant`, `aktiv`, `abgeschlossen`. Phasens
 | `data/competition-library.ts` | Dienst `CompetitionLibrary`: lädt vom Server, hält eine Kopie als Signal, sendet Änderungen nach 400 ms |
 | `data/race.model.ts`, `data/race.service.ts` | Rennstand (Läufe, Zeiten, Strafen, Phasenstatus) mit Live-Aktualisierung über Server-Sent Events und Aktionen an den Server |
 | `data/class-catalog.ts`, `data/rulesets.ts` | Bootsklassen, Altersklassen, Regelprofile |
+| `data/abschnitte.ts` | Abschnitte der Strecke aus den Sektor-Hütten |
 
 Die Seiten sprechen nur diese Dienste an. Die Prüfregeln (`wizard/*-rules.ts`) und die Wertung (`race/ergebnis.ts`) sind reine Funktionen ohne Zugriff auf den Server.
 
 ## Server
 
-Siehe `server/README.md`. Kurz: `node:http` mit eigener kleiner Weiche, `node:sqlite` gekapselt in `server/src/db.js`, Schema mit Migrationen in `server/src/schema.js`, Rennbetrieb in `server/src/race.js`, Live-Kanal in `server/src/events.js`.
+Siehe `server/README.md`. Kurz: `node:http` mit eigener kleiner Weiche, `node:sqlite` gekapselt in `server/src/db.js`, Schema mit Migrationen in `server/src/schema.js`, Rennbetrieb mit Kontrolle und Einsprüchen in `server/src/race.js`, Profilparameter (Fristen, Landesverband-Pflicht) in `server/src/regeln.js`, Live-Kanal in `server/src/events.js`, Sicherungen in `server/src/backup.js`, Export und Import in `server/src/transfer.js`.
 
 - Das Dokument des Wizards wird als Ganzes gesendet (`PUT`) und in normalisierte Tabellen abgeglichen. Zeiten und Strafen berührt das nicht.
 - Der Rennbetrieb nutzt eigene Aktionen (`POST .../race/<aktion>`). Der Server vergibt die Zeiten selbst.
 - Nach jeder Änderung meldet der Server allen offenen Seiten per SSE, dass sie neu laden sollen.
+- Strafen widersprechen sich zwei Geräte, markiert der Server das Tor als Konflikt (`penalty.konflikt`). Vor der Kontrolle muss er geklärt sein.
+- Startlisten von Hoffnungslauf, Halbfinale und Finale schreibt der Server auf Anforderung (`race/folgeliste`) in `start_slot`. Die Oberfläche berechnet die Qualifikanten (`race/ergebnis.ts`), der Server prüft Klasse, Startnummern und Status. Beim Speichern des Wizards bleiben diese Listen unberührt.
+- Ändert sich ein Ergebnis nach der Kontrolle, verfällt die Kontrolle. Das prüft der Server, nicht die Oberfläche.
+- Export und Sicherung nutzen `VACUUM INTO` und liefern eine konsistente, selbst importierbare Wettkampf-Datei.
 
 ## Zusammenführung mit `kanu-wettkampf`
 

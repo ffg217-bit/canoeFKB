@@ -8,7 +8,7 @@ import {
   passtZurAltersklasse,
   saisonjahr,
 } from '../data/class-catalog';
-import { Competition, Meldung } from '../data/competition-library';
+import { Competition, Meldung, aktiveMeldungen } from '../data/competition-library';
 import { PruefErgebnis, kurz } from './pruef-ergebnis';
 
 function vollerName(meldung: Meldung): string {
@@ -22,11 +22,12 @@ export function validateMeldungen(competition: Competition | undefined): PruefEr
 
   const errors: string[] = [];
   const hints: string[] = [];
-  const meldungen = competition.meldungen;
+  const meldungen = aktiveMeldungen(competition);
+  const nachmeldungen = meldungen.filter((meldung) => meldung.status === 'nachgemeldet');
   const erlaubt = new Set(klassenListe(competition.klassen).map((klasse) => klasse.key));
 
   if (meldungen.length === 0) {
-    errors.push('Bitte mindestens eine Meldung erfassen.');
+    errors.push('Bitte mindestens eine Meldung erfassen (abgemeldete Boote zählen nicht).');
     return { errors, hints };
   }
 
@@ -49,6 +50,12 @@ export function validateMeldungen(competition: Competition | undefined): PruefEr
       `${unpassend.length} Meldung(en) passen nicht zur Altersklasse (Alter im Kalenderjahr ${saison}): ${kurz(
         unpassend.map(vollerName),
       )}.`,
+    );
+  }
+
+  if (nachmeldungen.length > 0) {
+    hints.push(
+      `${nachmeldungen.length} Nachmeldung(en) ohne Anspruch auf einen leistungsgerechten Startplatz: ${kurz(nachmeldungen.map(vollerName))}.`,
     );
   }
 
@@ -90,7 +97,7 @@ export function validateMeldungen(competition: Competition | undefined): PruefEr
 }
 
 export interface ImportErgebnis {
-  meldungen: Omit<Meldung, 'id'>[];
+  meldungen: Omit<Meldung, 'id' | 'status'>[];
   fehler: string[];
 }
 
@@ -99,7 +106,7 @@ export interface ImportErgebnis {
  * Spalten: Familienname, Vorname, Verein, Geburtsjahr, Klasse (Name wie in der Auswahl).
  */
 export function parseMeldungenText(text: string, klassen: KlassenEintrag[], saison: number): ImportErgebnis {
-  const meldungen: Omit<Meldung, 'id'>[] = [];
+  const meldungen: Omit<Meldung, 'id' | 'status'>[] = [];
   const fehler: string[] = [];
   const zeilen = text.split(/\r?\n/);
 

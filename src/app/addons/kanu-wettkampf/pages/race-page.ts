@@ -5,6 +5,8 @@ import { CompetitionLibrary, Phase } from '../data/competition-library';
 import { IRM_LISTE, IRM_TEXTE, Irm, Lauf, PHASEN_STATUS_LABELS, irmKuerzel } from '../data/race.model';
 import { RaceService } from '../data/race.service';
 import { eingetrageneTore, gesamtMs, strafSekunden } from '../race/ergebnis';
+import { FolgelistePanel } from '../race/folgeliste-panel';
+import { KontrollePanel } from '../race/kontrolle-panel';
 import { TorAuswahl, TorRaster } from '../race/tor-raster';
 import { Startplatz, formatZeit, parseZeitText, startplaetze, statusVon, uhrzeit } from '../race/zeiten';
 import { formatDatum } from '../wizard/time-utils';
@@ -12,7 +14,7 @@ import { sortierePhasen } from '../wizard/zeitplan-rules';
 
 @Component({
   selector: 'app-race-page',
-  imports: [RouterLink, TorRaster],
+  imports: [RouterLink, TorRaster, KontrollePanel, FolgelistePanel],
   template: `
     <p class="no-print">
       <a [routerLink]="['/apps/kanu/uebersicht', id]">← Zur Übersicht</a>
@@ -56,7 +58,9 @@ import { sortierePhasen } from '../wizard/zeitplan-rules';
             }
             @case ('vorlaeufig') {
               <button type="button" class="btn-secondary" (click)="statusSetzen('laeuft')">Zurück auf Läuft</button>
-              <button type="button" class="btn-primary" (click)="statusSetzen('offiziell')">Offiziell setzen</button>
+            }
+            @case ('kontrolliert') {
+              <span class="muted small">Kontrolliert, siehe unten</span>
             }
             @case ('offiziell') {
               <button type="button" class="btn-secondary" (click)="wiederOeffnen()">Wieder öffnen</button>
@@ -66,6 +70,12 @@ import { sortierePhasen } from '../wizard/zeitplan-rules';
 
         @if (status() === 'offiziell') {
           <p class="hints">Diese Phase ist offiziell und gesperrt. Änderungen sind erst nach dem Wiederöffnen möglich.</p>
+        }
+
+        @if (phase(); as folgePhase) {
+          @if (folgePhase.art !== 'lauf' && (plaetze().length === 0 || status() === 'geplant')) {
+            <app-folgeliste-panel [competitionId]="id" [phase]="folgePhase" />
+          }
         }
 
         <div class="table-wrap card">
@@ -122,6 +132,10 @@ import { sortierePhasen } from '../wizard/zeitplan-rules';
           </table>
         </div>
 
+        @if (phase(); as aktuellePhase) {
+          <app-kontrolle-panel [phase]="aktuellePhase" [regelprofil]="c.regelprofil" [starter]="plaetze()" />
+        }
+
         @if (detail(); as d) {
           <section class="card detail">
             <h2>#{{ d.startnr }} {{ d.meldung.name }}, {{ d.meldung.vorname }}</h2>
@@ -145,10 +159,18 @@ import { sortierePhasen } from '../wizard/zeitplan-rules';
 
             <h3>Strafen je Tor</h3>
             @if (tore() > 0) {
+              @if ((d.lauf?.konflikte ?? leer2).length > 0) {
+                <p class="errors" role="alert">
+                  Widersprüchliche Eingaben bei Tor {{ (d.lauf?.konflikte ?? leer2).join(', ') }}. Bitte den richtigen Wert
+                  antippen, dann ist der Konflikt geklärt. Vorher ist keine Kontrolle möglich.
+                </p>
+              }
               <app-tor-raster
                 [von]="1"
                 [bis]="tore()"
                 [werte]="d.lauf?.strafen ?? leer"
+                [richtungen]="richtungen()"
+                [konflikte]="d.lauf?.konflikte ?? leer2"
                 [gesperrt]="gesperrt()"
                 (gewaehlt)="torSetzen($event, d)"
               />
@@ -241,6 +263,8 @@ export class RacePage {
   protected readonly irmListe = IRM_LISTE;
   protected readonly irmTexte = IRM_TEXTE;
   protected readonly leer: Record<string, number> = {};
+  protected readonly leer2: number[] = [];
+  protected readonly richtungen = computed(() => this.competition()?.strecke.richtungen ?? []);
 
   protected readonly competition = computed(() => this.library.find(this.id));
   protected readonly phasen = computed(() => sortierePhasen(this.competition()?.zeitplan ?? []));
@@ -374,6 +398,11 @@ export class RacePage {
   }
 
   protected torSetzen(auswahl: TorAuswahl, platz: Startplatz): void {
+    // Bei einem Konflikt legt der Wert fest, was gilt. Ein Löschen ist dort nicht möglich.
+    if (platz.lauf?.konflikte.includes(auswahl.torNr) && auswahl.wert !== null) {
+      this.race.konfliktLoesen(platz.phase.id, platz.meldung.id, auswahl.torNr, auswahl.wert);
+      return;
+    }
     this.race.strafen(platz.phase.id, platz.meldung.id, { [String(auswahl.torNr)]: auswahl.wert });
   }
 

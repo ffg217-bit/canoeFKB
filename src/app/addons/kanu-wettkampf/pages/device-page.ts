@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { klassenLabel } from '../data/class-catalog';
+import { abschnitteDerStrecke } from '../data/abschnitte';
 import { CompetitionLibrary, Phase } from '../data/competition-library';
 import { GeraeteRolle, NetzInfo } from '../data/race.model';
 import { RaceService } from '../data/race.service';
@@ -43,6 +44,19 @@ import { sortierePhasen } from '../wizard/zeitplan-rules';
         </label>
       </div>
       @if (einst().rolle === 'strafen') {
+        @if (abschnitte().length > 0) {
+          <label>
+            Abschnitt (Sektor)
+            <select (change)="abschnittWaehlen($event)">
+              <option value="" [selected]="aktuellerAbschnitt() === ''">eigene Tore einstellen</option>
+              @for (abschnitt of abschnitte(); track abschnitt.nr) {
+                <option [value]="abschnitt.nr" [selected]="aktuellerAbschnitt() === '' + abschnitt.nr">
+                  Abschnitt {{ abschnitt.nr }}: Tor {{ abschnitt.von }} bis {{ abschnitt.bis }}
+                </option>
+              }
+            </select>
+          </label>
+        }
         <div class="row">
           <label>
             Erstes Tor des Abschnitts
@@ -147,6 +161,7 @@ import { sortierePhasen } from '../wizard/zeitplan-rules';
                     [von]="von()"
                     [bis]="bis()"
                     [werte]="a.lauf?.strafen ?? leer"
+                    [richtungen]="richtungen()"
                     [gesperrt]="gesperrt()"
                     (gewaehlt)="torSetzen($event, a)"
                   />
@@ -319,6 +334,19 @@ export class DevicePage {
     () => this.phasenStarter().find((platz) => platz.meldung.id === this.gewaehlt()),
   );
 
+  protected readonly richtungen = computed(() => this.competition()?.strecke.richtungen ?? []);
+  protected readonly abschnitte = computed(() => {
+    const strecke = this.competition()?.strecke;
+    return strecke && strecke.richtungen.length > 0 ? abschnitteDerStrecke(strecke) : [];
+  });
+  protected readonly aktuellerAbschnitt = computed(() => {
+    const einstellung = this.einst();
+    const treffer = this.abschnitte().find(
+      (abschnitt) => abschnitt.von === einstellung.torVon && abschnitt.bis === (einstellung.torBis ?? abschnitt.bis),
+    );
+    return treffer ? String(treffer.nr) : '';
+  });
+
   protected readonly von = computed(() => Math.max(1, this.einst().torVon));
   protected readonly bis = computed(() => {
     const tore = this.competition()?.strecke.tore ?? 0;
@@ -354,6 +382,14 @@ export class DevicePage {
   protected phaseWaehlen(event: Event): void {
     this.gewaehltePhase.set((event.target as HTMLSelectElement).value);
     this.gewaehlt.set('');
+  }
+
+  protected abschnittWaehlen(event: Event): void {
+    const nr = Number((event.target as HTMLSelectElement).value);
+    const abschnitt = this.abschnitte().find((eintrag) => eintrag.nr === nr);
+    if (abschnitt) {
+      this.race.geraetSpeichern({ ...this.einst(), torVon: abschnitt.von, torBis: abschnitt.bis });
+    }
   }
 
   protected nameSetzen(event: Event): void {

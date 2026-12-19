@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import {
   Competition,
@@ -18,14 +18,24 @@ import {
         <p class="muted">Alle Wettkämpfe: aktive, geplante, Entwürfe und vergangene.</p>
       </div>
       <div class="head-actions">
-        <button type="button" class="btn-secondary" disabled title="Geplant für später">
-          Import / Export
+        <input #datei type="file" accept=".sqlite,.db" hidden (change)="importieren($event)" />
+        <button
+          type="button"
+          class="btn-secondary"
+          title="Eine zuvor exportierte Wettkampf-Datei einlesen"
+          (click)="datei.click()"
+        >
+          Wettkampf importieren
         </button>
         <button type="button" class="btn-primary" (click)="createNew()">Neuer Wettkampf</button>
       </div>
     </header>
 
     @if (library.error(); as fehler) {
+      <p class="errors" role="alert">{{ fehler }}</p>
+    }
+
+    @if (importFehler(); as fehler) {
       <p class="errors" role="alert">{{ fehler }}</p>
     }
 
@@ -96,6 +106,24 @@ export class LibraryPage {
     return item.status === 'entwurf'
       ? `/apps/kanu/neu/${item.id}/veranstaltung`
       : `/apps/kanu/uebersicht/${item.id}`;
+  }
+
+  protected readonly importFehler = signal<string | null>(null);
+
+  protected async importieren(event: Event): Promise<void> {
+    const feld = event.target as HTMLInputElement;
+    const datei = feld.files?.[0];
+    if (!datei) return;
+
+    this.importFehler.set(null);
+    try {
+      const ergebnis = await this.library.importieren(datei);
+      await this.router.navigateByUrl(`/apps/kanu/uebersicht/${ergebnis.id}`);
+    } catch (fehler) {
+      this.importFehler.set(fehler instanceof Error ? fehler.message : 'Der Import ist fehlgeschlagen.');
+    } finally {
+      feld.value = '';
+    }
   }
 
   protected createNew(): void {

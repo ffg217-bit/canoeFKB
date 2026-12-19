@@ -74,7 +74,7 @@ export function startplaetze(competition: Competition, stand: RennenStand): Star
 
     for (const eintrag of liste.eintraege) {
       const meldung = meldungen.get(eintrag.meldungId);
-      if (!meldung) continue;
+      if (!meldung || meldung.status === 'abgemeldet') continue;
 
       const lauf = laeufe.get(`${phase.id}|${meldung.id}`);
       const plan = new Date(`${phase.datum}T${startzeitFuer(phase, eintrag.position)}`).getTime();

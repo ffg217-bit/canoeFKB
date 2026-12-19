@@ -1,6 +1,7 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { CompetitionLibrary } from '../../data/competition-library';
 import { RULESETS } from '../../data/rulesets';
+import { standardMeldeschluss } from '../meldeschluss';
 import { validateVeranstaltung } from '../veranstaltung-validation';
 
 @Component({
@@ -25,6 +26,19 @@ import { validateVeranstaltung } from '../veranstaltung-validation';
         Bis
         <input type="date" [value]="competition()?.bis ?? ''" (input)="setBis($event)" />
       </label>
+    </div>
+
+    <div class="row">
+      <label>
+        Meldeschluss
+        <input type="date" [value]="competition()?.meldeschluss ?? ''" (input)="setMeldeschluss($event)" />
+        <span class="muted small">Meldungen danach gelten als Nachmeldung ohne Anspruch auf einen leistungsgerechten Startplatz.</span>
+      </label>
+      <div class="inline-actions ausrichten">
+        <button type="button" class="btn-secondary" (click)="meldeschlussVorschlag()">
+          Vorschlag: vierter Montag vor der Veranstaltung
+        </button>
+      </div>
     </div>
 
     <label>
@@ -52,6 +66,10 @@ import { validateVeranstaltung } from '../veranstaltung-validation';
     :host {
       display: grid;
       gap: 1rem;
+    }
+
+    .ausrichten {
+      align-items: flex-end;
     }
   `,
 })
@@ -81,6 +99,15 @@ export class VeranstaltungStep {
 
   protected setBis(event: Event): void {
     this.library.update(this.competitionId(), { bis: this.valueOf(event) });
+  }
+
+  protected setMeldeschluss(event: Event): void {
+    this.library.update(this.competitionId(), { meldeschluss: this.valueOf(event) });
+  }
+
+  protected meldeschlussVorschlag(): void {
+    const von = this.competition()?.von ?? '';
+    this.library.update(this.competitionId(), { meldeschluss: standardMeldeschluss(von) });
   }
 
   protected setRegelprofil(event: Event): void {

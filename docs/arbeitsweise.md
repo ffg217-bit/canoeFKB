@@ -40,7 +40,7 @@ npm start
 - `npm run start:server`: nur der Server
 - `npm run start:web`: nur die Oberfläche
 
-Daten zurücksetzen: Server beenden, Ordner `server/data/` löschen.
+Daten zurücksetzen: Server beenden, Ordner `server/data/` löschen. Sicherungen liegen in `server/data/backups/` und gehen dabei mit verloren, wenn sie nicht auf einem anderen Datenträger liegen (`CANOE_BACKUP_DIR`).
 
 ## Git
 
