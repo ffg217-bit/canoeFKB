@@ -1,5 +1,6 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
 import { Competition, LEERE_STRECKE } from './competition.model';
 
 export * from './competition.model';
@@ -47,6 +48,35 @@ export class CompetitionLibrary {
     });
   }
 
+  /** Lädt einen Wettkampf neu vom Server, außer lokale Änderungen warten noch auf das Speichern. */
+  aktualisieren(id: string): void {
+    if (this.timer.has(id) || this.laufend.has(id)) return;
+    this.http.get<Competition>(`/api/competitions/${id}`).subscribe({
+      next: (dokument) => this.state.update((liste) => liste.map((eintrag) => (eintrag.id === id ? dokument : eintrag))),
+    });
+  }
+
+  /** Importiert eine zuvor exportierte Wettkampf-Datei als neuen Wettkampf. */
+  async importieren(datei: File): Promise<{ id: string; titel: string }> {
+    try {
+      const inhalt = await datei.arrayBuffer();
+      const antwort = await firstValueFrom(
+        this.http.post<{ id: string; titel: string }>('/api/import', inhalt, {
+          headers: { 'Content-Type': 'application/octet-stream' },
+        }),
+      );
+      this.laden();
+      return antwort;
+    } catch (fehler) {
+      const koerper: unknown = fehler instanceof HttpErrorResponse ? fehler.error : null;
+      const text =
+        koerper && typeof koerper === 'object' && 'fehler' in koerper && typeof koerper.fehler === 'string'
+          ? koerper.fehler
+          : 'Der Import ist fehlgeschlagen.';
+      throw new Error(text);
+    }
+  }
+
   byStatus(status: Competition['status']): Competition[] {
     return this.state().filter((item) => item.status === status);
   }
@@ -65,7 +95,8 @@ export class CompetitionLibrary {
       von: today,
       bis: today,
       regelprofil: null,
-      strecke: { ...LEERE_STRECKE },
+      meldeschluss: '',
+      strecke: { ...LEERE_STRECKE, richtungen: [], sektoren: [] },
       klassen: { boote: [], alter: [] },
       meldungen: [],
       zeitplan: [],

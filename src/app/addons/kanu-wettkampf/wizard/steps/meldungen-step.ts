@@ -1,6 +1,13 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { beispielAlter, alterDerKlasse, klassenLabel, klassenListe, saisonjahr } from '../../data/class-catalog';
-import { CompetitionLibrary, Meldung, neueId } from '../../data/competition-library';
+import {
+  CompetitionLibrary,
+  MELDE_STATUS_LABELS,
+  MeldeStatus,
+  Meldung,
+  neueId,
+} from '../../data/competition-library';
+import { istNachmeldung } from '../meldeschluss';
 import { parseMeldungenText, validateMeldungen } from '../meldungen-rules';
 
 const NACHNAMEN = ['Beispiel', 'Muster', 'Probe', 'Demo', 'Test', 'Platzhalter', 'Vorlage', 'Entwurf'];
@@ -90,6 +97,7 @@ const VEREINE = ['Testverein A', 'Testverein B', 'Testverein C'];
                 <th>Verein</th>
                 <th>Jg.</th>
                 <th>Klasse</th>
+                <th>Status</th>
                 <th></th>
               </tr>
             </thead>
@@ -100,13 +108,27 @@ const VEREINE = ['Testverein A', 'Testverein B', 'Testverein C'];
                   <td>{{ meldung.verein }}</td>
                   <td>{{ meldung.geburtsjahr }}</td>
                   <td>{{ label(meldung.klasse) }}</td>
+                  <td>
+                    <select (change)="statusSetzen(meldung.id, $event)">
+                      @for (eintragS of statusListe; track eintragS) {
+                        <option [value]="eintragS" [selected]="eintragS === meldung.status">{{ statusLabels[eintragS] }}</option>
+                      }
+                    </select>
+                  </td>
                   <td><button type="button" class="btn-link" (click)="loeschen(meldung.id)">Löschen</button></td>
                 </tr>
               }
             </tbody>
           </table>
         </div>
-        <p class="muted small">{{ meldungen().length }} Meldungen in {{ vereine().length }} Verein(en).</p>
+        <p class="muted small">
+          {{ aktive() }} Meldungen in {{ vereine().length }} Verein(en)@if (meldungen().length > aktive()) {
+            , {{ meldungen().length - aktive() }} abgemeldet
+          }.
+          @if (meldeschluss()) {
+            Meldeschluss war der {{ meldeschluss() }}. Spätere Meldungen werden als Nachmeldung geführt.
+          }
+        </p>
       }
     }
 
@@ -176,6 +198,10 @@ export class MeldungenStep {
   });
   protected readonly saison = computed(() => saisonjahr(this.competition()?.von ?? ''));
   protected readonly ergebnis = computed(() => validateMeldungen(this.competition()));
+  protected readonly statusListe: MeldeStatus[] = ['gemeldet', 'nachgemeldet', 'abgemeldet'];
+  protected readonly statusLabels = MELDE_STATUS_LABELS;
+  protected readonly meldeschluss = computed(() => this.competition()?.meldeschluss ?? '');
+  protected readonly aktive = computed(() => this.meldungen().filter((meldung) => meldung.status !== 'abgemeldet').length);
   protected readonly vereine = computed(() => [...new Set(this.meldungen().map((meldung) => meldung.verein))].sort());
 
   protected readonly gewaehlteKlasse = computed(() => {
@@ -216,11 +242,24 @@ export class MeldungenStep {
       verein: this.verein().trim(),
       geburtsjahr: Number(this.jahr()),
       klasse: this.gewaehlteKlasse(),
+      status: this.neuerStatus(),
     };
     this.library.update(this.competitionId(), { meldungen: [...this.meldungen(), neu] });
     this.name.set('');
     this.vorname.set('');
     this.jahr.set('');
+  }
+
+  private neuerStatus(): MeldeStatus {
+    return istNachmeldung(this.meldeschluss()) ? 'nachgemeldet' : 'gemeldet';
+  }
+
+  protected statusSetzen(id: string, event: Event): void {
+    const wert = (event.target as HTMLSelectElement).value;
+    const status = this.statusListe.find((eintrag) => eintrag === wert) ?? 'gemeldet';
+    this.library.update(this.competitionId(), {
+      meldungen: this.meldungen().map((meldung) => (meldung.id === id ? { ...meldung, status } : meldung)),
+    });
   }
 
   protected loeschen(id: string): void {
@@ -244,6 +283,7 @@ export class MeldungenStep {
         verein: VEREINE[i % VEREINE.length] ?? 'Testverein A',
         geburtsjahr: this.saison() - beispielAlter(alterDerKlasse(klasse.key)),
         klasse: klasse.key,
+        status: 'gemeldet',
       });
     }
     this.library.update(this.competitionId(), { meldungen: [...this.meldungen(), ...neue] });
@@ -251,7 +291,8 @@ export class MeldungenStep {
 
   protected importieren(): void {
     const ergebnis = parseMeldungenText(this.importText(), this.klassen(), this.saison());
-    const neue: Meldung[] = ergebnis.meldungen.map((meldung) => ({ ...meldung, id: neueId('m') }));
+    const status = this.neuerStatus();
+    const neue: Meldung[] = ergebnis.meldungen.map((meldung) => ({ ...meldung, id: neueId('m'), status }));
 
     if (neue.length > 0) {
       this.library.update(this.competitionId(), { meldungen: [...this.meldungen(), ...neue] });

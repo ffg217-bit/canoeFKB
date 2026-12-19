@@ -2,7 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, computed, inject } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { klassenLabel } from '../data/class-catalog';
-import { CompetitionLibrary, STATUS_LABELS } from '../data/competition-library';
+import { CompetitionLibrary, STATUS_LABELS, aktiveMeldungen } from '../data/competition-library';
 import { PHASEN_STATUS_LABELS } from '../data/race.model';
 import { RaceService } from '../data/race.service';
 import { RULESETS } from '../data/rulesets';
@@ -56,6 +56,7 @@ interface StartZeile {
           @if (c.status === 'aktiv') {
             <button type="button" class="btn-secondary" (click)="abschliessen()">Wettkampf abschließen</button>
           }
+          <button type="button" class="btn-secondary" (click)="exportieren()">Exportieren</button>
         </div>
       </header>
 
@@ -73,6 +74,16 @@ interface StartZeile {
             <a class="card kachel" [routerLink]="['/apps/kanu/startuhr', c.id]">
               <strong>Startuhr</strong>
               <span class="muted">Nächste Starter, Countdown und Startverzögerung.</span>
+            </a>
+          }
+          <a class="card kachel" [routerLink]="['/apps/kanu/live', c.id]">
+            <strong>Liveanzeige</strong>
+            <span class="muted">Reine Anzeige für ein großes Display (Start, Ziel, Ergebnis).</span>
+          </a>
+          @if (c.status === 'aktiv') {
+            <a class="card kachel" [routerLink]="['/apps/kanu/ausgabe', c.id]">
+              <strong>Startnummernausgabe</strong>
+              <span class="muted">Checkliste je Verein: Pass, Startgeld, Pfand, Rückgabe.</span>
             </a>
           }
           <a class="card kachel" [routerLink]="['/apps/kanu/ergebnisse', c.id]">
@@ -102,11 +113,11 @@ interface StartZeile {
         </div>
         <div class="card">
           <strong>Meldungen</strong>
-          <p class="muted">{{ c.meldungen.length }} Meldungen in {{ klassenMitMeldungen() }} Klasse(n).</p>
+          <p class="muted">{{ aktiveAnzahl() }} Meldungen in {{ klassenMitMeldungen() }} Klasse(n).</p>
         </div>
         <div class="card">
           <strong>Einsprüche</strong>
-          <p class="muted">Einsprüche, Proteste und Fristen folgen in einer späteren Version.</p>
+          <p class="muted">{{ einsprueche().offen }} offen, {{ einsprueche().gesamt }} insgesamt.</p>
         </div>
       </div>
 
@@ -218,7 +229,10 @@ export class OverviewPage {
   });
 
   protected readonly klassenMitMeldungen = computed(
-    () => new Set((this.competition()?.meldungen ?? []).map((meldung) => meldung.klasse)).size,
+    () => {
+      const wettkampf = this.competition();
+      return new Set((wettkampf ? aktiveMeldungen(wettkampf) : []).map((meldung) => meldung.klasse)).size;
+    },
   );
 
   protected readonly phasen = computed<PhasenZeile[]>(() => {
@@ -261,6 +275,16 @@ export class OverviewPage {
       }));
   });
 
+  protected readonly aktiveAnzahl = computed(() => {
+    const wettkampf = this.competition();
+    return wettkampf ? aktiveMeldungen(wettkampf).length : 0;
+  });
+
+  protected readonly einsprueche = computed(() => {
+    const liste = this.race.stand().einsprueche;
+    return { gesamt: liste.length, offen: liste.filter((eintrag) => eintrag.status === 'offen').length };
+  });
+
   constructor() {
     this.race.oeffnen(this.id);
     inject(DestroyRef).onDestroy(() => this.race.schliessen());
@@ -268,6 +292,15 @@ export class OverviewPage {
 
   protected statusSetzen(status: 'aktiv' | 'geplant' | 'abgeschlossen'): void {
     this.library.update(this.id, { status });
+  }
+
+  protected exportieren(): void {
+    const hinweis =
+      'Die Datei enthält alle Daten dieses Wettkampfs einschließlich Namen und Geburtsjahren der Athleten. ' +
+      'Bitte nur an berechtigte Personen weitergeben. Jetzt exportieren?';
+    if (window.confirm(hinweis)) {
+      window.location.assign(`/api/competitions/${this.id}/export`);
+    }
   }
 
   protected abschliessen(): void {

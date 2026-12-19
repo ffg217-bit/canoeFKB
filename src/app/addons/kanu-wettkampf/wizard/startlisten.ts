@@ -1,4 +1,4 @@
-import { Competition, Phase, Startfolge, Startliste, Startlisten } from '../data/competition-library';
+import { Competition, Phase, Startfolge, Startliste, Startlisten, aktiveMeldungen } from '../data/competition-library';
 import { PruefErgebnis } from './pruef-ergebnis';
 import { formatSekunden, parseZeit } from './time-utils';
 import { sortierePhasen } from './zeitplan-rules';
@@ -29,7 +29,7 @@ function mischen<T>(liste: readonly T[], zufall: () => number): T[] {
 /** Fingerabdruck der Daten, aus denen Startlisten entstehen. */
 export function signatur(competition: Competition): string {
   return JSON.stringify([
-    competition.meldungen.map((meldung) => [meldung.id, meldung.klasse]),
+    competition.meldungen.map((meldung) => [meldung.id, meldung.klasse, meldung.status]),
     competition.zeitplan.map((phase) => [phase.id, phase.klasse, phase.datum, phase.startzeit, phase.intervallS]),
   ]);
 }
@@ -45,9 +45,12 @@ export function erzeugeStartlisten(competition: Competition, strategie: Startfol
   const nummern = new Map<string, number>();
   let naechsteNummer = 1;
 
-  for (const phase of sortierePhasen(competition.zeitplan)) {
+  // Nur die Läufe der Vorrunde. Halbfinale und Finale entstehen im Rennbetrieb aus dem Ergebnis der Vorphase.
+  for (const phase of sortierePhasen(competition.zeitplan.filter((eintrag) => eintrag.art === 'lauf'))) {
     if (reihenfolge.has(phase.klasse)) continue;
-    const ids = competition.meldungen.filter((meldung) => meldung.klasse === phase.klasse).map((meldung) => meldung.id);
+    const ids = aktiveMeldungen(competition)
+      .filter((meldung) => meldung.klasse === phase.klasse)
+      .map((meldung) => meldung.id);
     const geordnet = strategie === 'los' ? mischen(ids, zufall) : ids;
     reihenfolge.set(phase.klasse, geordnet);
     for (const id of geordnet) {
@@ -57,7 +60,7 @@ export function erzeugeStartlisten(competition: Competition, strategie: Startfol
 
   const listen: Startliste[] = competition.zeitplan.map((phase) => ({
     phaseId: phase.id,
-    eintraege: (reihenfolge.get(phase.klasse) ?? []).map((meldungId, index) => ({
+    eintraege: (phase.art === 'lauf' ? (reihenfolge.get(phase.klasse) ?? []) : []).map((meldungId, index) => ({
       meldungId,
       startnr: nummern.get(meldungId) ?? 0,
       position: index + 1,

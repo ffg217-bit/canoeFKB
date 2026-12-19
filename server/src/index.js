@@ -1,9 +1,11 @@
 import { createServer } from 'node:http';
+import { sichern } from './backup.js';
 import { alleIds, austragen, eintragen } from './library.js';
 import { laden, loeschen, speichern } from './event.js';
 import { abonnieren, anzahlGeraete, melde } from './events.js';
 import { netzAdressen } from './netz.js';
 import { aktion, rennenLaden } from './race.js';
+import { exportieren, importieren } from './transfer.js';
 import { HttpError, pruefeAktion, pruefeDokument, pruefeId } from './validate.js';
 
 const PORT = Number(process.env.PORT ?? 3000);
@@ -11,6 +13,7 @@ const WEB_PORT = Number(process.env.WEB_PORT ?? 4200);
 // Standard: nur dieser Rechner. Für Tablets im WLAN HOST=0.0.0.0 setzen (npm run start:netz).
 const HOST = process.env.HOST ?? '127.0.0.1';
 const MAX_BODY = 20 * 1024 * 1024;
+const MAX_IMPORT = 200 * 1024 * 1024;
 
 function antworten(res, status, daten) {
   const body = daten === undefined ? '' : JSON.stringify(daten);
@@ -45,6 +48,33 @@ function bodyLesen(req) {
   });
 }
 
+function rohLesen(req, maximal) {
+  return new Promise((resolve, reject) => {
+    const teile = [];
+    let groesse = 0;
+    req.on('data', (teil) => {
+      groesse += teil.length;
+      if (groesse > maximal) {
+        reject(new HttpError(413, 'Datei zu groß'));
+        req.destroy();
+        return;
+      }
+      teile.push(teil);
+    });
+    req.on('end', () => resolve(Buffer.concat(teile)));
+    req.on('error', reject);
+  });
+}
+
+function dateiname(titel, id) {
+  const roh = String(titel ?? '')
+    .normalize('NFKD')
+    .replace(/[^A-Za-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+  return `${roh || 'wettkampf'}-${id}.sqlite`;
+}
+
 async function verarbeiten(req, res) {
   const url = new URL(req.url ?? '/', 'http://localhost');
   const teile = url.pathname.split('/').filter(Boolean);
@@ -63,6 +93,11 @@ async function verarbeiten(req, res) {
       imNetz: HOST !== '127.0.0.1' && HOST !== 'localhost',
       adressen: netzAdressen(),
     });
+  }
+
+  if (teile.length === 2 && teile[1] === 'import' && req.method === 'POST') {
+    const ergebnis = importieren(await rohLesen(req, MAX_IMPORT));
+    return antworten(res, 200, ergebnis);
   }
 
   if (teile[1] !== 'competitions') throw new HttpError(404, 'Nicht gefunden');
@@ -91,6 +126,7 @@ async function verarbeiten(req, res) {
       speichern(dokument);
       eintragen(dokument);
       melde(id, 'wettkampf');
+      sichern(id);
       return antworten(res, 200, { ok: true });
     }
 
@@ -101,6 +137,20 @@ async function verarbeiten(req, res) {
     }
 
     throw new HttpError(405, 'Methode nicht erlaubt');
+  }
+
+  // Export als SQLite-Datei
+  if (teile.length === 4 && teile[3] === 'export' && req.method === 'GET') {
+    const inhalt = exportieren(id);
+    const dokument = laden(id);
+    res.writeHead(200, {
+      'Content-Type': 'application/vnd.sqlite3',
+      'Content-Disposition': `attachment; filename="${dateiname(dokument?.titel, id)}"`,
+      'Content-Length': inhalt.length,
+      'Cache-Control': 'no-store',
+    });
+    res.end(inhalt);
+    return;
   }
 
   // Live-Aktualisierung (Server-Sent Events)
@@ -120,6 +170,8 @@ async function verarbeiten(req, res) {
       const daten = pruefeAktion(teile[4], await bodyLesen(req));
       const ergebnis = aktion(id, teile[4], daten);
       melde(id, 'race');
+      // Bei Statuswechseln sofort sichern, sonst höchstens einmal pro Minute.
+      sichern(id, ['phase', 'kontrolle', 'offiziell', 'entscheidung'].includes(teile[4]));
       return antworten(res, 200, ergebnis);
     }
   }

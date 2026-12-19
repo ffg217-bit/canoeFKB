@@ -7,6 +7,23 @@ export class HttpError extends Error {
 
 const STATUS = new Set(['entwurf', 'geplant', 'aktiv', 'abgeschlossen']);
 const STARTFOLGEN = new Set(['los', 'meldung']);
+const ARTEN = new Set(['lauf', 'hoffnungslauf', 'halbfinale', 'finale']);
+const MELDESTATUS = new Set(['gemeldet', 'nachgemeldet', 'abgemeldet']);
+const RICHTUNGEN = new Set(['ab', 'auf']);
+
+function pruefeMeldestatus(wert, pfad) {
+  if (wert === undefined || wert === null) return 'gemeldet';
+  const status = text(wert, pfad, { maximal: 20 });
+  if (!MELDESTATUS.has(status)) throw new HttpError(400, `${pfad}: unbekannter Meldestatus`);
+  return status;
+}
+
+function pruefeArt(wert, pfad) {
+  if (wert === undefined || wert === null) return 'lauf';
+  const art = text(wert, pfad, { maximal: 20 });
+  if (!ARTEN.has(art)) throw new HttpError(400, `${pfad}: unbekannte Art`);
+  return art;
+}
 
 function fehler(pfad, text) {
   return new HttpError(400, `${pfad}: ${text}`);
@@ -94,6 +111,7 @@ export function pruefeDokument(body, id) {
       verein: text(m.verein, `meldungen[${i}].verein`, { maximal: 200 }),
       geburtsjahr: zahl(m.geburtsjahr, `meldungen[${i}].geburtsjahr`),
       klasse: text(m.klasse, `meldungen[${i}].klasse`, { maximal: 100 }),
+      status: pruefeMeldestatus(m.status, `meldungen[${i}].status`),
     };
   });
   eindeutig(meldungen, 'meldungen');
@@ -107,6 +125,8 @@ export function pruefeDokument(body, id) {
       datum: text(p.datum, `zeitplan[${i}].datum`, { maximal: 10 }),
       startzeit: text(p.startzeit, `zeitplan[${i}].startzeit`, { maximal: 10 }),
       intervallS: zahlOderNull(p.intervallS, `zeitplan[${i}].intervallS`),
+      art: pruefeArt(p.art, `zeitplan[${i}].art`),
+      qualifikanten: zahlOderNull(p.qualifikanten, `zeitplan[${i}].qualifikanten`),
     };
   });
   eindeutig(zeitplan, 'zeitplan');
@@ -122,11 +142,24 @@ export function pruefeDokument(body, id) {
         ? null
         : text(d.regelprofil, 'regelprofil', { maximal: 100 }),
     status,
+    meldeschluss: d.meldeschluss === null || d.meldeschluss === undefined ? '' : text(d.meldeschluss, 'meldeschluss', { maximal: 10 }),
     strecke: {
       tore: zahlOderNull(strecke.tore, 'strecke.tore'),
       aufwaerts: zahlOderNull(strecke.aufwaerts, 'strecke.aufwaerts'),
       laenge: zahlOderNull(strecke.laenge, 'strecke.laenge'),
       zielabstand: zahlOderNull(strecke.zielabstand, 'strecke.zielabstand'),
+      richtungen: (strecke.richtungen === undefined || strecke.richtungen === null ? [] : liste(strecke.richtungen, 'strecke.richtungen', 200)).map((v, i) => {
+        const richtung = text(v, `strecke.richtungen[${i}]`, { maximal: 10 });
+        if (!RICHTUNGEN.has(richtung)) throw fehler(`strecke.richtungen[${i}]`, 'ab oder auf erwartet');
+        return richtung;
+      }),
+      sektoren: [
+        ...new Set(
+          (strecke.sektoren === undefined || strecke.sektoren === null ? [] : liste(strecke.sektoren, 'strecke.sektoren', 200)).map((v, i) =>
+            ganzzahl(v, `strecke.sektoren[${i}]`, 1, 200),
+          ),
+        ),
+      ].sort((a, b) => a - b),
     },
     klassen: {
       boote: liste(klassen.boote, 'klassen.boote', 200).map((v, i) => text(v, `klassen.boote[${i}]`, { maximal: 50 })),
@@ -147,7 +180,11 @@ export function pruefeId(id) {
 }
 
 const IRM = new Set(['DNS', 'DNF', 'DSQ', 'DQB']);
-const PHASEN_STATUS = new Set(['geplant', 'laeuft', 'vorlaeufig', 'offiziell']);
+// Über die Aktion "phase" sind nur diese Wechsel möglich. Kontrolliert und offiziell haben eigene Aktionen.
+const PHASEN_STATUS = new Set(['geplant', 'laeuft', 'vorlaeufig']);
+const EINSPRUCH_ARTEN = new Set(['einspruch', 'protest', 'berufung']);
+const GEGENSTAENDE = new Set(['wertung', 'fahrzeit', 'nachstart', 'sonstiges']);
+const AUSWIRKUNGEN = new Set(['keine', 'wertung_geaendert', 'nachstart']);
 const STRAFWERTE = new Set([0, 2, 50]);
 
 function ganzzahl(wert, pfad, minimal, maximal) {
@@ -211,6 +248,76 @@ export function pruefeAktion(typ, body) {
 
     case 'verzoegerung':
       return { ...stern, sekunden: ganzzahl(b.sekunden, 'sekunden', -600, 7200) };
+
+    case 'kontrolle': {
+      const person = (wert, pfad) => {
+        const o = objekt(wert, pfad);
+        return {
+          name: text(o.name, `${pfad}.name`, { maximal: 100, nichtLeer: true }).trim(),
+          landesverband:
+            o.landesverband === null || o.landesverband === undefined
+              ? ''
+              : text(o.landesverband, `${pfad}.landesverband`, { maximal: 100 }).trim(),
+        };
+      };
+      return {
+        ...stern,
+        phaseId: text(b.phaseId, 'phaseId', { maximal: 100, nichtLeer: true }),
+        kontrolleur1: person(b.kontrolleur1, 'kontrolleur1'),
+        kontrolleur2: person(b.kontrolleur2, 'kontrolleur2'),
+      };
+    }
+
+    case 'folgeliste': {
+      const roh = liste(b.eintraege, 'eintraege', 1000).map((v, i) => text(v, `eintraege[${i}]`, { maximal: 100, nichtLeer: true }));
+      if (roh.length === 0) throw fehler('eintraege', 'mindestens ein Starter erwartet');
+      if (new Set(roh).size !== roh.length) throw fehler('eintraege', 'ein Starter kommt doppelt vor');
+      return { ...stern, phaseId: text(b.phaseId, 'phaseId', { maximal: 100, nichtLeer: true }), eintraege: roh };
+    }
+
+    case 'konflikt': {
+      const wert = b.wert;
+      if (!STRAFWERTE.has(wert)) throw fehler('wert', 'erlaubt sind 0, 2 oder 50');
+      return { ...stern, ...starter(), torNr: ganzzahl(b.torNr, 'torNr', 1, 200), wert };
+    }
+
+    case 'ausgabe': {
+      const feld = text(b.feld, 'feld', { maximal: 20 });
+      if (!['pass_da', 'bezahlt', 'pfand', 'zurueck'].includes(feld)) throw fehler('feld', 'unbekanntes Feld');
+      if (typeof b.wert !== 'boolean') throw fehler('wert', 'ja oder nein erwartet');
+      return { ...stern, verein: text(b.verein, 'verein', { maximal: 200, nichtLeer: true }), feld, wert: b.wert };
+    }
+
+    case 'offiziell':
+      return { ...stern, phaseId: text(b.phaseId, 'phaseId', { maximal: 100, nichtLeer: true }) };
+
+    case 'einspruch': {
+      const art = text(b.typ, 'typ', { maximal: 20 });
+      const gegenstand = text(b.gegenstand, 'gegenstand', { maximal: 20 });
+      if (!EINSPRUCH_ARTEN.has(art)) throw fehler('typ', 'unbekannte Art');
+      if (!GEGENSTAENDE.has(gegenstand)) throw fehler('gegenstand', 'unbekannter Gegenstand');
+      return {
+        ...stern,
+        phaseId: text(b.phaseId, 'phaseId', { maximal: 100, nichtLeer: true }),
+        entryId: b.entryId === null || b.entryId === undefined || b.entryId === '' ? null : text(b.entryId, 'entryId', { maximal: 100 }),
+        typ: art,
+        gegenstand,
+        beschreibung: text(b.beschreibung, 'beschreibung', { maximal: 1000, nichtLeer: true }).trim(),
+        eingereichtVon: b.eingereichtVon === null || b.eingereichtVon === undefined ? '' : text(b.eingereichtVon, 'eingereichtVon', { maximal: 100 }).trim(),
+      };
+    }
+
+    case 'entscheidung': {
+      const auswirkung = text(b.auswirkung, 'auswirkung', { maximal: 30 });
+      if (!AUSWIRKUNGEN.has(auswirkung)) throw fehler('auswirkung', 'unbekannte Auswirkung');
+      return {
+        ...stern,
+        inquiryId: ganzzahl(b.inquiryId, 'inquiryId', 1, 2_000_000_000),
+        entscheidung: text(b.entscheidung, 'entscheidung', { maximal: 1000, nichtLeer: true }).trim(),
+        auswirkung,
+        gebuehrCent: b.gebuehrCent === null || b.gebuehrCent === undefined ? null : ganzzahl(b.gebuehrCent, 'gebuehrCent', 0, 1_000_000),
+      };
+    }
 
     default:
       throw new HttpError(404, 'Unbekannte Aktion');

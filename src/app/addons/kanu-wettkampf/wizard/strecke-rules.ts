@@ -29,6 +29,17 @@ export function validateStrecke(competition: Competition | undefined): PruefErge
   if (errors.length === 0 && (aufwaerts as number) > (tore as number)) {
     errors.push('Es kann nicht mehr Aufwärtstore als Tore geben.');
   }
+  if (errors.length === 0 && competition.strecke.richtungen.length > 0) {
+    const richtungen = competition.strecke.richtungen;
+    if (richtungen.length !== (tore as number)) {
+      errors.push(`Die Torliste hat ${richtungen.length} Einträge, die Strecke aber ${tore} Tore. Bitte die Torliste anpassen.`);
+    } else if (richtungen.filter((richtung) => richtung === 'auf').length !== (aufwaerts as number)) {
+      errors.push('Die Zahl der Aufwärtstore stimmt nicht mit der Torliste überein.');
+    }
+  }
+  if (errors.length === 0 && competition.strecke.sektoren.some((ende) => ende < 1 || ende > (tore as number))) {
+    errors.push('Ein Abschnittsende liegt außerhalb der Strecke.');
+  }
   if (errors.length > 0) {
     return { errors, hints };
   }
@@ -73,6 +84,10 @@ export function validateStrecke(competition: Competition | undefined): PruefErge
     if (z < 10) {
       hints.push(`Das letzte Tor soll mindestens 10 m vor dem Ziel stehen (WR-KSL 1.10.2.1.6), eingegeben sind ${z} m.`);
     }
+  }
+
+  if (competition.strecke.richtungen.length === 0) {
+    hints.push('Richtung je Tor und Abschnitte sind noch nicht erfasst. Torrichter-Geräte können dann keinen Abschnitt wählen.');
   }
 
   return { errors, hints };
